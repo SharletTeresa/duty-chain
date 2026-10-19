@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Duty Chain View</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="styles.css">
+<script>try { var t = localStorage.getItem('dutychain.theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="title-block">
+      <p class="eyebrow">Duty &amp; rest calculator</p>
+      <h1>Duty Chain View</h1>
+      <p class="chain-summary" id="chain-summary"></p>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="btn" data-act="add-day" id="btn-add-day-top">Add duty day</button>
+      <button type="button" class="btn ghost" data-act="clear" id="btn-clear">New chain</button>
+      <button type="button" class="btn ghost theme-btn" id="btn-theme" title="Switch between automatic, night and day mode"><span aria-hidden="true" id="theme-ico">◐</span> <span id="theme-label">Auto</span></button>
+    </div>
+  </header>
+
+  <section class="chain-tl" data-dayviz="lanes" aria-labelledby="ctl-title">
+    <div class="ctl-head">
+      <h2 id="ctl-title">Chain timeline</h2>
+      <p>Drag the round knob for check-in, either end of a leg for off-/on-block, a leg bar to move the whole leg, or a day's tab to move the whole duty. Click a leg to edit it below. UTC.</p>
+      <button type="button" class="btn ghost ctl-add" data-act="tl-add-day" id="btn-tl-add-day">+ Add day</button>
+      <div class="ctl-zoom" role="group" aria-label="Zoom">
+        <button type="button" class="icon-btn" data-act="tl-zoom-out" id="btn-zoom-out" aria-label="Zoom out">−</button>
+        <button type="button" class="icon-btn" data-act="tl-zoom-in" id="btn-zoom-in" aria-label="Zoom in">+</button>
+        <button type="button" class="btn ghost fit-btn" data-act="tl-fit" id="btn-fit" title="Show the whole chain">Fit</button>
+      </div>
+    </div>
+    <div class="ctl-tools" role="group" aria-label="Dragging options">
+      <span class="ctl-tools-label">Dragging</span>
+      <label class="tog"><input type="checkbox" id="opt-leg" data-dragopt="leg"><span>Move whole leg</span></label>
+      <label class="tog"><input type="checkbox" id="opt-duty" data-dragopt="duty"><span>Move whole duty</span></label>
+      <label class="tog"><input type="checkbox" id="opt-magnet" data-dragopt="magnet"><span>Magnetic snap</span></label>
+      <label class="tog"><input type="checkbox" id="opt-ripple" data-dragopt="ripple"><span>Ripple later legs</span></label>
+      <label class="tog"><input type="checkbox" id="opt-ghost" data-dragopt="ghost"><span>Show original</span></label>
+      <label class="tog"><input type="checkbox" id="opt-legal" data-dragopt="legal"><span>Stay legal</span></label>
+      <label class="tog"><input type="checkbox" id="opt-cursor" data-dragopt="cursor"><span>Time cursor</span></label>
+      <span class="seg" role="group" aria-label="Snap step">
+        <span>Step</span>
+        <button type="button" data-step="1" id="step-1">1</button><button type="button" data-step="5" id="step-5">5</button><button type="button" data-step="15" id="step-15">15</button>
+        <span>min</span>
+      </span>
+      <span class="ctl-undo">
+        <button type="button" class="icon-btn" id="btn-undo" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)">↶</button>
+        <button type="button" class="icon-btn" id="btn-redo" aria-label="Redo (Ctrl+Shift+Z)" title="Redo (Ctrl+Shift+Z)">↷</button>
+      </span>
+    </div>
+    <p class="ctl-tips"><b>Tips</b> Hold <kbd>Shift</kbd> for 1-minute steps · hold <kbd>Alt</kbd> to ignore the magnet · double-click a handle to type a time · <kbd>Ctrl</kbd> + scroll to zoom · drag empty space to pan · right-click a leg or day tab for more · double-click a day tab to zoom to it · hover a leg and click × to delete it</p>
+    <div class="ctl-scroll" id="ctl-scroll"><div id="ctl-canvas"></div></div>
+    <div class="ctl-overview" id="ctl-overview" title="Overview: click or drag to move the view" aria-hidden="true"></div>
+    <div class="ctl-key" aria-hidden="true">
+      <span><i class="k k-report"></i>Report</span><span><i class="k t-ferry"></i>Ferry</span><span><i class="k t-pax"></i>PAX</span>
+      <span><i class="k t-lineage"></i>Lineage</span><span><i class="k t-positioning"></i>Positioning</span><span><i class="k k-turn"></i>Turnaround</span>
+      <span><i class="k k-rest"></i>Rest</span><span><i class="k k-wocl"></i>WOCL</span><span><i class="k k-limit"></i>Max FDP</span><span><i class="k k-lob"></i>Latest on-block</span><span><i class="k k-room"></i>Room to latest on-block</span><span><i class="k k-block"></i>Duty</span>
+    </div>
+  </section>
+
+  <section class="columns-panel" aria-labelledby="est-title">
+    <div class="panel-row">
+      <div class="columns-head">
+        <h2 id="est-title">Leg estimates</h2>
+        <p>Leave an off- or on-block blank and it is calculated from the airport codes. Blue italic times are calculated; type a time to override it.</p>
+      </div>
+      <div class="est-fields">
+        <label class="inp"><span>Block speed (kt)</span>
+          <input class="field w-num" id="est-speed" data-est="speedKt" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+        <label class="inp"><span>Taxi &amp; climb allowance</span>
+          <input class="field w-time" id="est-allow" data-est="allowance" inputmode="numeric" maxlength="5" autocomplete="off"></label>
+        <label class="inp"><span>Turnaround</span>
+          <input class="field w-time" id="est-turn" data-est="turnaround" inputmode="numeric" maxlength="5" autocomplete="off"></label>
+        <button type="button" class="link-btn" data-act="est-reset" id="btn-est-reset">Reset</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="chain-bar">
+    <h2 class="chain-bar-title">Day reports</h2>
+    <button type="button" class="link-btn" data-act="collapse-all" id="btn-collapse-all">Minimise all</button>
+    <button type="button" class="link-btn" data-act="expand-all" id="btn-expand-all">Show all</button>
+  </div>
+  <main id="chain" class="chain" aria-live="polite"></main>
+
+  <section class="summary" aria-labelledby="summary-title">
+    <div class="summary-head">
+      <h2 id="summary-title">Chain table</h2>
+      <p>One row per duty, in the same column order as the Duty sheet.</p>
+    </div>
+    <div class="scroll"><table id="summary-table" class="sheet"></table></div>
+  </section>
+
+  <footer class="foot">
+    <p>Times are UTC. Local times use the WOCL time zone. Limits come from the Reference Tables (OM-A 7.4 and 7.5, plus company policy). Check against the OM-A before you publish a change.</p>
+  </footer>
+</div>
+<script src="airports.js"></script>
+<script src="rules.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

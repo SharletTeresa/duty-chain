@@ -1,0 +1,515 @@
+/*
+ * rules.js — duty & rest rules, ported from the Excel "Duty" sheet (Duty_Neu).
+ *
+ * All times are whole minutes. Clock times are UTC, as typed on the Duty sheet.
+ * Absolute times are "minutes since 1970-01-01 00:00 UTC", so a chain that runs
+ * over several days keeps real dates instead of Excel's MOD(…,1) clock maths.
+ *
+ * REF mirrors the "Named Manager values" table on the Reference Tables sheet.
+ * Change a limit here and every calculation follows.
+ */
+(function (root) {
+  'use strict';
+
+  const H = 60;
+  const DAY = 24 * H;
+
+  const REF = Object.freeze({
+    WOCL_Start: 2 * H,            // OMA 7.2 (15) p.7-4
+    WOCL_End: 6 * H,              // 06:00 exclusive
+    WOCL_Cap: 2 * H,              // OMA 7.4.3.3 p.7-6
+    Day_MaxFDP: 13 * H,           // OMA 7.4.3.1 p.7-6
+    Night_Start: 22 * H,          // OMA 7.4.5 (7) p.7-7
+    Night_End: 5 * H,
+    Night_MaxFDP: 11 * H + 45,
+    Sector_StartNum: 3,           // OMA 7.4.3.2 p.7-6
+    Sector_PerDeduction: 30,
+    Sector_Cap: 2 * H,
+    Ext_FDP: 1 * H,               // OMA 7.4.5 (1) p.7-7
+    Ext_RestAdd: 2 * H,           // OMA 7.4.5 (6) p.7-7
+    Rest_Home: 12 * H,            // OMA 7.5.1.1 p.7-8
+    Rest_Away: 10 * H,            // OMA 7.5.1.2 p.7-8
+    Rest_Cap: 18 * H,
+    TZR_Threshold: 4,             // OMA 7.5.1.3 p.7-8
+    Rest_TZ4: 14 * H,
+    TZR_MaxTZ: 12,
+    CP_Rest: 2 * H,               // Company policy
+    Dep_Ferry: 30,                // Company policy: check-in to departure
+    Dep_PAX: 1 * H,
+    Dep_Lineage: 1 * H + 30,
+    Dep_Positioning: 1 * H,       // no CP rest
+    Watch_Threshold: 1 * H,       // status colouring
+    Default_TZ: 'CEST',
+    CheckOut: 15,                 // on-block to end of duty
+    TZR_HoursPerZone: 8,
+    WOCL_StartFactor: 1,
+    WOCL_CrossFactor: 0.5,
+    ClockTime_InterpretationThreshold: 12 * H
+  });
+
+  // Homebase time zone conversion table (Reference Tables A50:B64)
+  const TZ_ZONES = Object.freeze([
+    { zone: 'UTC', offset: 0, note: 'Zulu, no conversion' },
+    { zone: 'GMT', offset: 0, note: 'UK winter' },
+    { zone: 'WET', offset: 0, note: 'Portugal / Ireland winter' },
+    { zone: 'WEST', offset: 1, note: 'Western European Summer' },
+    { zone: 'BST', offset: 1, note: 'British Summer Time' },
+    { zone: 'CET', offset: 1, note: 'Central European winter' },
+    { zone: 'CEST', offset: 2, note: 'Central European summer' },
+    { zone: 'EET', offset: 2, note: 'Eastern European winter' },
+    { zone: 'EEST', offset: 3, note: 'Eastern European summer' },
+    { zone: 'MSK', offset: 3, note: 'Moscow' },
+    { zone: 'GST', offset: 4, note: 'UAE / Oman' },
+    { zone: 'PKT', offset: 5, note: 'Pakistan' },
+    { zone: 'IST', offset: 5.5, note: 'India' },
+    { zone: 'ICT', offset: 7, note: 'Thailand / Vietnam' },
+    { zone: 'SGT', offset: 8, note: 'Singapore / Malaysia' }
+  ]);
+
+  const DEP_TYPES = Object.freeze(['Ferry', 'PAX', 'Lineage', 'Positioning']);
+  const TZ_OPTIONS = Object.freeze(['Less than 4', '4', '5', '6', '7', '8', '9', '10', '11', '12']);
+
+  const mod = (a, n = DAY) => ((a % n) + n) % n;
+
+  /* ---------- input parsing ---------- */
+
+  // "0930", "9:30", "09:30" -> 570. Empty -> null. Invalid -> NaN.
+  function parseHM(s) {
+    if (s == null) return null;
+    const t = String(s).trim();
+    if (!t) return null;
+    const m = t.match(/^(\d{1,2}):?(\d{2})$/);
+    if (!m) return NaN;
+    const h = +m[1], mi = +m[2];
+    if (h > 23 || mi > 59) return NaN;
+    return h * H + mi;
+  }
+
+  // "2026-10-18" -> minutes at 00:00 UTC that day
+  function dateToAbs(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return null;
+    return Date.UTC(+m[1], +m[2] - 1, +m[3]) / 60000;
+  }
+
+  // first absolute time >= `after` whose clock time is `tod`
+  function nextAt(after, tod) {
+    let a = Math.floor(after / DAY) * DAY + tod;
+    while (a < after) a += DAY;
+    return a;
+  }
+
+  /* ---------- VJ_ functions ---------- */
+
+  // VJ_UTCOffset
+  function utcOffset(zone) {
+    const z = TZ_ZONES.find(t => t.zone === (zone || REF.Default_TZ));
+    return z ? z.offset : null;
+  }
+
+  // VJ_ToLocal
+  const toLocal = (utcTod, offsetHours) => mod(utcTod + offsetHours * H);
+
+  // VJ_ClockDiff: signed difference of two clock times, read within ±12 h
+  function clockDiff(later, earlier) {
+    const d = mod(later - earlier);
+    return d > REF.ClockTime_InterpretationThreshold ? d - DAY : d;
+  }
+
+  // VJ_WOCLOverlap (local clock times, including the next-day window)
+  function woclOverlap(start, end) {
+    const e = end < start ? end + DAY : end;
+    return Math.max(0, Math.min(e, REF.WOCL_End) - Math.max(start, REF.WOCL_Start)) +
+           Math.max(0, Math.min(e, REF.WOCL_End + DAY) - Math.max(start, REF.WOCL_Start + DAY));
+  }
+
+  const startsInWocl = s => s >= REF.WOCL_Start && s < REF.WOCL_End;
+
+  // VJ_WOCLDed: 100 % when the FDP starts in the WOCL, otherwise 50 %, capped
+  function woclDed(start, end) {
+    const f = startsInWocl(start) ? REF.WOCL_StartFactor : REF.WOCL_CrossFactor;
+    return Math.min(REF.WOCL_Cap, woclOverlap(start, end) * f);
+  }
+
+  // VJ_SectorDed
+  const sectorDed = n =>
+    Math.min(REF.Sector_Cap, Math.max(0, n - (REF.Sector_StartNum - 1)) * REF.Sector_PerDeduction);
+
+  const inNight = s => s >= REF.Night_Start || s < REF.Night_End;
+
+  // VJ_MaxFDP. Rounded down to the whole minute, so a 50 % WOCL deduction
+  // never produces a limit that is half a minute too generous.
+  function maxFdp(start, end, sectors, ext) {
+    let m = REF.Day_MaxFDP - woclDed(start, end) - sectorDed(sectors) + (ext ? REF.Ext_FDP : 0);
+    if (ext && inNight(start)) m = Math.min(m, REF.Night_MaxFDP);
+    return Math.floor(m + 1e-9);
+  }
+
+  // VJ_TZRCheck
+  function tzrCheck(tz) {
+    if (tz == null || tz === '') return '- - -';
+    if (tz === 'Less than 4') return 'No';
+    const n = Number(tz);
+    if (!Number.isFinite(n) || n < 0) return 'CHECK TZ ENTRY';
+    return n >= REF.TZR_Threshold ? 'TZR - rest applied' : 'No';
+  }
+
+  const tzrApplies = tzr => String(tzr).slice(0, 3) === 'TZR';
+  const tzrAtHome = (hb, tzr) => tzrApplies(tzr) && hb;   // VJ_TZRAtHome
+
+  // VJ_RestFloor. Returns minutes, or the text "Set Max TZ".
+  function restFloor(hb, tzr, maxTz) {
+    if (tzrApplies(tzr) && hb) {
+      const n = Number(maxTz);
+      return maxTz !== '' && maxTz != null && Number.isFinite(n) ? n * REF.TZR_HoursPerZone * H : 'Set Max TZ';
+    }
+    if (tzrApplies(tzr)) return REF.Rest_TZ4;
+    return hb ? REF.Rest_Home : REF.Rest_Away;
+  }
+
+  // VJ_RestNeed
+  function restNeed(duty, hb, ext, tzr, maxTz) {
+    const floor = restFloor(hb, tzr, maxTz);
+    if (typeof floor === 'string') return floor;
+    const rest = Math.max(duty, floor) + (ext ? REF.Ext_RestAdd : 0);
+    return tzrAtHome(hb, tzr) ? rest : Math.min(rest, REF.Rest_Cap);
+  }
+
+  // VJ_CPEligible / VJ_CPR: CP is added, but rest + CP never exceeds Rest_Cap.
+  // computeDuty skips it after a Positioning-only duty.
+  const cpEligible = (hb, tzr, depType) =>
+    depType === 'Positioning' || tzrAtHome(hb, tzr) ? 0 : REF.CP_Rest;
+  const cpr = (rest, hb, tzr, depType) =>
+    Math.max(0, Math.min(cpEligible(hb, tzr, depType), REF.Rest_Cap - rest));
+
+  // VJ_DepOffset
+  function depOffset(type) {
+    switch (type) {
+      case 'Ferry': return REF.Dep_Ferry;
+      case 'Lineage': return REF.Dep_Lineage;
+      case 'Positioning': return REF.Dep_Positioning;
+      default: return REF.Dep_PAX;
+    }
+  }
+
+  // Departure types whose check-in is fixed relative to leg 1's off-block
+  const LOCKED_TYPES = Object.freeze(['Ferry', 'PAX', 'Positioning']);
+  const isLockedType = t => LOCKED_TYPES.includes(t);
+
+  // VJ_Status. buffer = null when there is no next check-in to test against.
+  function status(fdp, max, buffer) {
+    const fdpOver = fdp > max;
+    const fdpWatch = max - fdp < REF.Watch_Threshold;
+    const has = buffer != null;
+    const restShort = has && buffer < 0;
+    const restWatch = has && buffer < REF.Watch_Threshold;
+    if (fdpOver && restShort) return 'FDP & REST';
+    if (fdpOver) return 'EXCEEDS LIMIT';
+    if (restShort) return 'REST SHORT';
+    if (fdpWatch && restWatch) return 'Observe Duty & Rest';
+    if (fdpWatch) return 'Observe Duty';
+    if (restWatch) return 'Observe Rest';
+    return 'OK';
+  }
+
+  /* ---------- airports, distances and leg estimates ---------- */
+
+  // Leg-time estimate settings (adjustable on the page)
+  const ESTIMATE = Object.freeze({
+    speedKt: 450,      // average block speed for the great-circle distance
+    allowance: 20,     // taxi out/in + climb/descent, added to every leg
+    turnaround: 90,    // standard turnaround between legs
+    roundTo: 5         // estimates are rounded up to 5 minutes
+  });
+
+  let AIRPORTS = null;
+  function airportIndex() {
+    if (AIRPORTS) return AIRPORTS;
+    AIRPORTS = new Map();
+    const raw = root.AIRPORT_DATA || '';
+    const iata = new Map();
+    raw.split('\n').forEach(line => {
+      const p = line.split('|');
+      if (p.length < 9) return;
+      const a = { icao: p[0], iata: p[1], lat: +p[2], lon: +p[3], std: +p[4], tz: p[5], name: p[6], city: p[7], country: p[8] };
+      AIRPORTS.set(a.icao, a);
+      if (a.iata && !iata.has(a.iata)) iata.set(a.iata, a);
+    });
+    iata.forEach((a, code) => { if (!AIRPORTS.has(code)) AIRPORTS.set(code, a); });
+    return AIRPORTS;
+  }
+  // ICAO (EDDB) or IATA (BER) -> airport, or null
+  function airport(code) {
+    const c = String(code || '').trim().toUpperCase();
+    if (c.length < 3) return null;
+    return airportIndex().get(c) || null;
+  }
+
+  // Great-circle distance in nautical miles
+  function distanceNm(a, b) {
+    const rad = Math.PI / 180, Rnm = 3440.065;
+    const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+    return 2 * Rnm * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  function estimateBlock(nm, est) {
+    const e = est || ESTIMATE;
+    const raw = nm / Math.max(1, e.speedKt) * H + e.allowance;
+    return Math.ceil(raw / e.roundTo) * e.roundTo;
+  }
+
+  // Winter (standard-time) difference between two airports, in hours, the short way round
+  function tzDifference(a, b) {
+    const d = Math.abs(a.std - b.std);
+    return Math.min(d, 24 - d);
+  }
+  // Hours -> the Duty sheet's "Time zones crossed" options
+  function tzOption(hours) {
+    return hours < REF.TZR_Threshold ? 'Less than 4' : String(Math.min(REF.TZR_MaxTZ, Math.ceil(hours - 1e-9)));
+  }
+
+  /* ---------- one duty (one row of the Duty sheet) ---------- */
+
+  // day.legs[*].off / .on and day.ci may be blank: blank means "calculate it".
+  //   check-in  = leg 1 off-block - departure offset   (or typed)
+  //   leg 1 off = check-in + departure offset          (if check-in typed)
+  //   leg n off = previous on-block + turnaround
+  //   on-block  = off-block + estimated block time from the airport codes
+  function computeDuty(day, est) {
+    const e = Object.assign({}, ESTIMATE, est || {});
+    const r = { errors: [], warnings: [], complete: false };
+    r.dateAbs = dateToAbs(day.date);
+    if (r.dateAbs == null) { r.errors.push('Set a date for this duty.'); return r; }
+
+    const legs = (day.legs || []).map(l => {
+      const from = airport(l.from), to = airport(l.to);
+      const nm = from && to ? distanceNm(from, to) : null;
+      return {
+        type: l.type, fromCode: (l.from || '').trim().toUpperCase(), toCode: (l.to || '').trim().toUpperCase(),
+        from, to, nm, est: nm != null ? estimateBlock(nm, e) : null,
+        off: parseHM(l.off), on: parseHM(l.on), turn: parseHM(l.turn)
+      };
+    });
+    legs.forEach((l, j) => {
+      if (Number.isNaN(l.off)) r.errors.push(`Leg ${j + 1}: off-block must be HH:MM.`);
+      if (Number.isNaN(l.on)) r.errors.push(`Leg ${j + 1}: on-block must be HH:MM.`);
+      if (Number.isNaN(l.turn)) r.errors.push(`Leg ${j + 1}: turnaround must be H:MM.`);
+      if (l.fromCode && !l.from) r.warnings.push(`Leg ${j + 1}: airport ${l.fromCode} not found.`);
+      if (l.toCode && !l.to) r.warnings.push(`Leg ${j + 1}: airport ${l.toCode} not found.`);
+      if (j > 0 && legs[j - 1].toCode && l.fromCode && legs[j - 1].toCode !== l.fromCode) {
+        r.warnings.push(`Leg ${j + 1} departs ${l.fromCode} but leg ${j} arrived at ${legs[j - 1].toCode}.`);
+      }
+    });
+    r.firstType = legs.length ? legs[0].type : null;
+
+    // Check-in. For Ferry, PAX and Positioning it is locked to leg 1:
+    // check-in = leg 1 off-block - the fixed report time, always.
+    // A typed check-in on a locked type is a custom (e.g. longer) report: the departure stays put.
+    r.ciLocked = legs.length > 0 && isLockedType(legs[0].type);
+    const ciIn = parseHM(day.ci);
+    if (Number.isNaN(ciIn)) r.errors.push('Check-in must be HH:MM.');
+    r.ciAuto = false;
+    r.ciCustom = false;
+    r.ci = null;
+    if (r.ciLocked && Number.isFinite(ciIn) && Number.isFinite(legs[0].off)) {
+      r.ciCustom = true;
+      r.ci = r.dateAbs + legs[0].off - clockDiff(legs[0].off, ciIn);
+    } else if (Number.isFinite(ciIn)) {
+      r.ci = r.dateAbs + ciIn;
+    } else if (legs.length && Number.isFinite(legs[0].off)) {
+      r.ci = r.dateAbs + legs[0].off - depOffset(legs[0].type);
+      r.ciAuto = true;
+    }
+
+    // Place every leg on the timeline after the one before it, filling blanks
+    let prevOn = null;
+    r.legTimes = legs.map((l, j) => {
+      const before = prevOn;
+      let off = null, offAuto = false, on = null, onAuto = false;
+      if (Number.isFinite(l.off)) {
+        const after = j === 0 ? (r.ci != null && !r.ciAuto && !r.ciCustom ? r.ci : r.dateAbs) : prevOn;
+        if (after != null) off = nextAt(after, l.off);
+      } else if (j === 0 && r.ci != null) {
+        off = r.ci + depOffset(l.type); offAuto = true;
+      } else if (j > 0 && prevOn != null) {
+        // turnaround: typed for this leg, or the standard one
+        off = prevOn + (Number.isFinite(l.turn) ? l.turn : e.turnaround); offAuto = true;
+      }
+      if (off != null) {
+        if (Number.isFinite(l.on)) on = nextAt(off, l.on);
+        else if (l.est != null) { on = off + l.est; onAuto = true; }
+      }
+      prevOn = on;
+      const ground = j > 0 && off != null && before != null ? off - before : null;
+      return { off, on, offAuto, onAuto, block: off != null && on != null ? on - off : null, nm: l.nm, est: l.est, ground, from: l.from, to: l.to };
+    });
+
+    const placed = r.legTimes.filter(t => t.off != null && t.on != null);
+    r.sectors = placed.length;
+    r.legsCount = legs.length;
+    // Sectors can be typed in the chain table; blank = number of legs
+    const secIn = String(day.sectors == null ? '' : day.sectors).trim();
+    if (secIn !== '') {
+      const n = Number(secIn);
+      if (Number.isInteger(n) && n > 0) {
+        r.sectors = n;
+        r.sectorsManual = true;
+        if (n !== legs.length) r.warnings.push(`Sectors set to ${n} in the chain table (${legs.length} ${legs.length === 1 ? 'leg' : 'legs'} entered).`);
+      } else {
+        r.errors.push('Sectors must be a whole number.');
+      }
+    }
+
+    // Time zones crossed: typed, or the winter-time difference between the
+    // first departure and the last arrival airport
+    r.tzAuto = !day.tz;
+    const firstApt = legs.length ? legs[0].from : null;
+    const lastApt = legs.length ? legs[legs.length - 1].to : null;
+    if (firstApt && lastApt) {
+      r.tzDiff = tzDifference(firstApt, lastApt);
+      r.tzPair = firstApt.icao + ' → ' + lastApt.icao;
+    }
+    if (day.tz) r.tzCrossed = day.tz;
+    else if (r.tzDiff != null) r.tzCrossed = tzOption(r.tzDiff);
+    else {
+      r.tzCrossed = 'Less than 4';
+      if (legs.length) r.warnings.push('Time zones crossed assumed less than 4: enter both airport codes to check it.');
+    }
+    r.tzr = tzrCheck(r.tzCrossed);
+    r.woclTz = day.woclTz || REF.Default_TZ;
+    r.hb = !!day.hb;
+    r.ext = !!day.ext;
+    r.maxTz = day.maxTz === '' || day.maxTz == null ? '' : Number(day.maxTz);
+
+    if (r.ci == null || !placed.length || r.errors.length) return r;
+    const missing = r.legTimes.findIndex(t => t.off == null || t.on == null);
+    if (missing >= 0) {
+      r.warnings.push(`Leg ${missing + 1} needs times: enter both airport codes or the off- and on-block.`);
+      return r;
+    }
+
+    if (!r.ciAuto && !r.legTimes[0].offAuto) {
+      const report = r.legTimes[0].off - r.ci;
+      if (report < 0) r.warnings.push('Check-in is after leg 1 off-block.');
+      else if (report < depOffset(legs[0].type)) {
+        r.warnings.push(`Report time ${fmtDur(report)} is shorter than the ${fmtDur(depOffset(legs[0].type))} for ${legs[0].type}.`);
+      }
+    }
+    r.report = r.legTimes[0].off - r.ci;
+    if (placed.some(p => p.block > 12 * H)) r.warnings.push('A leg is over 12 hours block. Check the times.');
+
+    r.on = placed[placed.length - 1].on;
+    r.utcOffset = utcOffset(r.woclTz);
+    r.localStart = toLocal(mod(r.ci), r.utcOffset);
+    r.localEnd = toLocal(mod(r.on), r.utcOffset);
+    r.woclOverlap = woclOverlap(r.localStart, r.localEnd);
+    r.woclDed = woclDed(r.localStart, r.localEnd);
+    r.woclFlag = r.woclOverlap <= 0 ? 'No' : startsInWocl(r.localStart) ? 'YES starts' : 'YES crosses';
+
+    // No check-out after a Positioning leg: the duty ends at on-block
+    r.lastType = legs[legs.length - 1].type;
+    r.checkOut = r.lastType === 'Positioning' ? 0 : REF.CheckOut;
+    r.co = r.on + r.checkOut;
+    r.fdp = r.on - r.ci;
+    r.duty = r.fdp + r.checkOut;
+    r.baseMax = REF.Day_MaxFDP;
+    r.sectorDed = sectorDed(r.sectors);
+    r.maxFdp = maxFdp(r.localStart, r.localEnd, r.sectors, r.ext);
+    r.margin = r.maxFdp - r.fdp;
+    r.marginNoExt = Math.floor(r.baseMax - r.woclDed - r.sectorDed + 1e-9) - r.fdp;
+
+    const need = restNeed(r.duty, r.hb, r.ext, r.tzr, r.maxTz);
+    if (typeof need === 'string') {
+      r.restError = need;
+      r.warnings.push('TZR applies at homebase: enter Max TZ crossed to get the rest.');
+    } else {
+      r.restNeed = need;
+      r.eciMin = r.co + need;                         // Y: Earliest CI (min rest)
+      // No company-policy rest after a duty made up only of Positioning legs.
+      // (It depends on today's duty, not on the next day's departure type.)
+      r.posOnly = legs.every(l => l.type === 'Positioning');
+      r.cp = r.posOnly ? 0 : cpr(need, r.hb, r.tzr, '');
+      r.eciCp = r.eciMin + r.cp;                      // Z: Earliest CI w/ CP
+    }
+    r.complete = true;
+    return r;
+  }
+
+  /* ---------- the chain: links each duty's rest to the next check-in ---------- */
+
+  function computeChain(days, est) {
+    const out = days.map(d => computeDuty(d, est));
+    out.forEach((r, i) => {
+      const next = out[i + 1];
+      r.depType = next ? (next.firstType || 'PAX') : (days[i].nextType || 'PAX');   // AA
+      r.depFromNext = !!next;
+      if (r.complete && r.eciMin != null) {
+        r.eciApplied = r.eciCp;                                                      // AB
+        r.earliestDep = r.eciApplied + depOffset(r.depType);                         // AC
+        if (next && next.ci != null) {
+          r.schedCi = next.ci;                                                       // AD
+        } else if (!next) {
+          const tod = parseHM(days[i].nextCi);
+          if (Number.isFinite(tod)) r.schedCi = r.eciApplied + clockDiff(tod, mod(r.eciApplied));
+        }
+        if (r.schedCi != null) {
+          r.buffer = r.schedCi - r.eciApplied;                                       // AE
+          r.restAvailable = r.schedCi - r.co;
+        }
+      }
+      if (r.complete) r.status = status(r.fdp, r.maxFdp, r.buffer == null ? null : r.buffer);
+    });
+    return out;
+  }
+
+  /* ---------- latest on-block (the Excel "solve for latest on-block") ---------- */
+
+  // For duty i, the latest on-block of its LAST leg that keeps
+  //   duty:    FDP within Max FDP (Max FDP is re-worked for every try, so WOCL is included)
+  //   rest:    the next check-in at or after the earliest legal check-in (min rest + CP)
+  //   binding: whichever of the two comes first
+  // Each is { t } (absolute minutes), { none: true } when even the earliest on-block fails,
+  // or { t, open: true } when there is no limit within 24 h. rest is null when there is no next check-in.
+  function latestOnBlocks(days, i, est) {
+    const base = computeChain(days, est)[i];
+    if (!base || !base.complete) return null;
+    const lastJ = days[i].legs.length - 1;
+    const off = base.legTimes[lastJ].off;
+    const hmS = t => { const m = mod(Math.round(t)); return String(Math.floor(m / H)).padStart(2, '0') + ':' + String(m % H).padStart(2, '0'); };
+    const evalAt = T => {
+      const clone = JSON.parse(JSON.stringify(days.slice(0, i + 2)));
+      clone[i].legs[lastJ].on = hmS(T);
+      return computeChain(clone, est)[i];
+    };
+    const search = test => {
+      let lo = off + 1, hi = off + DAY - 1;
+      if (!test(evalAt(lo))) return { none: true, t: null };
+      if (test(evalAt(hi))) return { t: hi, open: true };
+      while (hi - lo > 1) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (test(evalAt(mid))) lo = mid; else hi = mid;
+      }
+      return { t: lo };
+    };
+    const duty = search(r => r.complete && r.fdp <= r.maxFdp);
+    const rest = base.buffer != null ? search(r => r.complete && r.buffer != null && r.buffer >= 0) : null;
+    let binding = duty, by = 'FDP';
+    if (rest && !rest.open && !duty.none && (rest.none || rest.t < duty.t)) { binding = rest; by = 'Rest'; }
+    return { duty, rest, binding, by, current: base.on };
+  }
+
+  function fmtDur(min) {
+    const m = Math.abs(Math.round(min));
+    return (min < 0 ? '-' : '') + Math.floor(m / H) + ':' + String(m % H).padStart(2, '0');
+  }
+
+  root.DutyRules = Object.freeze({
+    REF, TZ_ZONES, DEP_TYPES, TZ_OPTIONS, DAY,
+    ESTIMATE, parseHM, dateToAbs, mod, fmtDur,
+    airport, distanceNm, estimateBlock, tzDifference, tzOption,
+    utcOffset, toLocal, clockDiff, woclOverlap, woclDed, sectorDed, maxFdp,
+    tzrCheck, restFloor, restNeed, cpEligible, cpr, depOffset, status, LOCKED_TYPES, isLockedType,
+    computeDuty, computeChain, latestOnBlocks
+  });
+})(typeof window !== 'undefined' ? window : globalThis);

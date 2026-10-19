@@ -1,0 +1,106 @@
+# Duty Chain View
+
+Browser-only duty and rest checker for a multi-day duty chain. It is ported from the
+Excel "Duty" sheet (Duty_Neu) and gives the same results for the same inputs.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `index.html` | Page skeleton |
+| `styles.css` | Layout and light/dark themes |
+| `airports.js` | ~17,000 airports (ICAO/IATA, position, winter UTC offset), from github.com/mwgg/Airports (MIT) |
+| `rules.js` | All duty/rest rules and limits (`REF` = Reference Tables), leg estimates. No UI code. |
+| `app.js` | Chain state, rendering, inputs, extra-column checkboxes |
+
+No build step and no dependencies. Open `index.html` in a browser to run it locally,
+or use the VS Code "Live Server" extension.
+
+## How the chain works
+
+- The chain timeline at the top shows every duty in its own lane on one UTC time line: report, legs,
+  turnarounds, check-out, WOCL, Max FDP (with the room left before it), FDP margin, and the rest
+  between duties against the earliest check-in.
+  - Type a check-in in a day's tab or drag its knob; drag either end of a leg for off-/on-block
+    (arrow keys nudge a focused handle). Times snap to 5 min.
+  - "+" at the end of a lane adds a 1:00 leg after a standard turnaround; "+ Add day" adds a duty
+    at the earliest legal check-in.
+  - Dragging toolbar: "Move whole leg" (drag a leg bar; a typed on-block moves with it),
+    "Move whole duty" (drag a day's tab; every typed time of that day shifts together),
+    "Magnetic snap" (snaps to Max FDP, earliest legal check-in/departure, standard turnaround,
+    standard report and whole hours), snap step 1/5/15 min, and undo/redo (Ctrl+Z / Ctrl+Shift+Z).
+  - While dragging, a bubble shows the new time, the change, FDP against Max FDP, and the rest buffer.
+  - More toggles: "Ripple later legs" (later legs with fixed times move by the same amount),
+    "Show original" (dashed outline of where things were before the drag), "Stay legal" (hard stop
+    at Max FDP and minimum rest, with the reason shown), "Time cursor" (UTC + homebase local time
+    under the pointer).
+  - Always on: Shift = 1-minute steps, Alt = ignore the magnet, double-click a handle to type a
+    time, Ctrl + scroll to zoom around the pointer, drag empty space to pan, auto-scroll at the edges.
+  - Delete a leg: hover it and click the red ×, or right-click it → Delete leg (a day keeps at least
+    one leg). Undo brings it back. Day cards also have × in each leg header.
+  - Right-click a leg (or either end of it): edit off-/on-block, change type, insert a leg after it,
+    reset its turnaround, open it in the day card, delete it. Right-click a day tab: zoom to the day,
+    minimise/show its report, add a leg, delete the day.
+  - Zoom: −/+ buttons, Ctrl + scroll, "Fit" (whole chain), or double-click a day tab to zoom to that
+    duty. The overview strip under the timeline shows the whole chain; the blue box is what is on
+    screen. Click or drag in it to move the view.
+  - Pan = slide the view sideways: press on an empty spot of the timeline and drag left/right.
+  - Magnetic snap flashes the target line when it catches.
+  - Latest on-block (like the Excel "solve for latest on-block"): for each day, the latest the last
+    leg can land. "FDP only" keeps FDP within Max FDP (re-worked for each time, so WOCL counts);
+    "Rest only" keeps the next check-in at or after the earliest legal check-in (min rest + CP);
+    "Binding" is whichever comes first, with the reason. The timeline always shows the binding one
+    (green line + chip in the day's tab, hatched room up to it) next to the dashed Max FDP line;
+    all three are in each day report.
+    Magnetic snap also pulls the last on-block onto them.
+  - The timeline and day cards are linked: hovering or working in one highlights the other, and
+    clicking a leg jumps to it in its day card.
+- Night mode: the button top right cycles Auto (follows the computer) → Night → Day. The choice is
+  remembered in the browser.
+- Each day card is one row of the Duty sheet. Legs are columns, read left to right.
+- Day reports: Maximum FDP · Minimum rest · Check · Latest on-block. Margin, Margin w/o Ext and the
+  rest Buffer are coloured pills (green OK, amber under 1:00, red short/over).
+- Minimise a day with the arrow button in its header (or "Minimise all" / "Show all"): only the header
+  and a one-line summary (CI, on-block, FDP + margin, rest buffer, latest on-block) stay. The choice
+  is remembered; clicking a leg on the timeline opens a minimised day.
+- Sectors = number of legs. On block = last leg's on-block. Times are UTC.
+- Check-in is locked to leg 1 for Ferry, PAX and Positioning: check-in = leg 1 off-block minus the
+  fixed report time (Ferry 0:30, PAX 1:00, Positioning 1:00). Changing either one moves the other
+  (dragging leg 1, or its off-block). Lineage (1:30) stays free.
+- For a longer check-in (maintenance etc.) type an earlier check-in, or drag the timeline knob:
+  it becomes a custom check-in and the departure does not move. "Reset" next to Check-in goes
+  back to the standard report time. A report shorter than the standard one shows a warning.
+- Company-policy (CP) rest is not added after a duty made up only of Positioning legs. It depends on
+  today's duty, not on the next day's departure type (the Excel's "no CP before a Positioning
+  departure" rule was wrong and is not used).
+- No check-out after a Positioning leg: when the last leg of a duty is Positioning, CO = on-block
+  and Duty = FDP (the 0:15 check-out is not added), so the rest also counts from on-block.
+- Turnaround is the adjustable part: each leg after the first has a Turnaround field (blank = the
+  standard turnaround, default 1:30). Dragging a leg's off-block on the timeline sets its turnaround.
+- Blank times are calculated (shown in blue italics, typing a time overrides):
+  - later off-blocks = previous on-block + that leg's turnaround
+  - on-block = off-block + great-circle distance / block speed (450 kt) + allowance (0:20), rounded up to 5 min
+- Time zones crossed (E) is calculated, not typed: the winter-time difference between the first
+  departure and the last arrival airport, shown in the Check group. 4 h or more gives TZR.
+- Scheduled check-in (AD) is an input on every day and is the same value as the next
+  day's check-in. Departure type (AA) comes from the next day's leg 1.
+- In the chain table, Check-in, On block and Sectors can be typed directly. On block sets the
+  last leg's on-block; Sectors overrides the leg count for the sector deduction (blank = legs).
+- Real dates are used, so rest across midnight and multi-day gaps is exact.
+- The "Extra columns" checkboxes (bottom of each day, shared by all days) show the optional columns
+  (J, K, L, P, S, T) inside their own group. FDP, Duty and WOCL overlap are always shown.
+  The choice is remembered in the browser.
+
+## Differences from Excel
+
+- CP rest: skipped after a Positioning-only duty, instead of before a Positioning departure.
+- Max FDP is rounded down to the whole minute (a 50 % WOCL deduction can give half minutes).
+- Rest buffer uses real dates instead of the ±12 h clock rule, except for the last day's
+  manually typed next check-in, which still uses the ±12 h rule.
+
+## Deploy (GitHub + Cloudflare Pages)
+
+1. Put all the files from this folder in the root of a GitHub repository and push.
+2. In Cloudflare: Workers & Pages → Create → Pages → Connect to Git → pick the repo.
+3. Framework preset: None. Build command: empty. Build output directory: `/`.
+4. Every push to the main branch redeploys the site.
