@@ -57,6 +57,17 @@ or use the VS Code "Live Server" extension.
     clicking a leg jumps to it in its day card.
 - Night mode: the button top right cycles Auto (follows the computer) → Night → Day. The choice is
   remembered in the browser.
+- Duty type (column I): Standard, Extension or Split duty (never both extension and split).
+  Split duty follows the Excel "Split duty" sheet: pick the leg the break comes after; the 2nd check-in
+  sits before the next leg. Gap = 2nd check-in − on-block before the break, counted + 0:30:
+  ≥ 3:45 = Split (Max DP 18:00), ≥ 2:45 = Break (Max DP 14:00). FDP = both parts without the break,
+  against the normal Max FDP (WOCL over the whole span, all sectors). Duty = first check-in to final
+  check-out, against Max DP. Rest is based on the whole duty. A gap that is too short shows a red note
+  and the day is calculated as a standard duty until the gap is long enough.
+  - 2nd check-in "Locked": leg off-block − report time (typing an earlier time makes it custom);
+    "Typed": its own time, like the Excel (the departure stays put). The switch applies to all days.
+  - Timeline: purple dotted break with its own check-in knob, Max FDP line moved later by the break,
+    purple Max DP line, and a Split/Break chip in the day tab. Latest on-block also respects Max DP.
 - Each day card is one row of the Duty sheet. Legs are columns, read left to right.
 - Day reports: Maximum FDP · Minimum rest · Check · Latest on-block. Margin, Margin w/o Ext and the
   rest Buffer are coloured pills (green OK, amber under 1:00, red short/over).

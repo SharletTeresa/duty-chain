@@ -27,6 +27,11 @@
     Sector_Cap: 2 * H,
     Ext_FDP: 1 * H,               // OMA 7.4.5 (1) p.7-7
     Ext_RestAdd: 2 * H,           // OMA 7.4.5 (6) p.7-7
+    Break_MinGap: 2 * H + 45,     // OMA 7.4.4 (2) p.7-6  (gap + 0:30 counted)
+    Split_MinGap: 3 * H + 45,     // OMA 7.4.9.2 p.7-8
+    MaxDP_Break: 14 * H,          // OMA 7.4.4 (2) p.7-6
+    MaxDP_Split: 18 * H,          // OMA 7.4.9.2 p.7-8
+    Split_GapAdd: 30,             // VJ_BreakType: the gap is counted + 0:30
     Rest_Home: 12 * H,            // OMA 7.5.1.1 p.7-8
     Rest_Away: 10 * H,            // OMA 7.5.1.2 p.7-8
     Rest_Cap: 18 * H,
@@ -145,6 +150,16 @@
     return Math.floor(m + 1e-9);
   }
 
+  // VJ_BreakType: the gap between the two FDPs (+ 0:30) makes it a Split, a Break, or neither
+  function breakType(gap) {
+    const counted = gap + REF.Split_GapAdd;
+    if (counted >= REF.Split_MinGap) return 'Split';
+    if (counted >= REF.Break_MinGap) return 'Break';
+    return null;
+  }
+  // VJ_MaxDP
+  const maxDp = type => type === 'Split' ? REF.MaxDP_Split : type === 'Break' ? REF.MaxDP_Break : null;
+
   // VJ_TZRCheck
   function tzrCheck(tz) {
     if (tz == null || tz === '') return '- - -';
@@ -197,13 +212,17 @@
   const isLockedType = t => LOCKED_TYPES.includes(t);
 
   // VJ_Status. buffer = null when there is no next check-in to test against.
-  function status(fdp, max, buffer) {
-    const fdpOver = fdp > max;
-    const fdpWatch = max - fdp < REF.Watch_Threshold;
+  // dpMargin is only given for a split duty (Max DP - duty).
+  function status(fdp, max, buffer, dpMargin) {
+    const dpOver = dpMargin != null && dpMargin < 0;
+    const fdpOver = fdp > max || dpOver;
+    const fdpWatch = max - fdp < REF.Watch_Threshold || (dpMargin != null && dpMargin < REF.Watch_Threshold);
     const has = buffer != null;
     const restShort = has && buffer < 0;
     const restWatch = has && buffer < REF.Watch_Threshold;
-    if (fdpOver && restShort) return 'FDP & REST';
+    const what = fdp > max && dpOver ? 'FDP & DP' : dpOver ? 'DP' : 'FDP';
+    if (fdpOver && restShort) return what + ' & REST';
+    if (dpOver) return 'EXCEEDS ' + what;
     if (fdpOver) return 'EXCEEDS LIMIT';
     if (restShort) return 'REST SHORT';
     if (fdpWatch && restWatch) return 'Observe Duty & Rest';
@@ -278,7 +297,7 @@
   //   on-block  = off-block + estimated block time from the airport codes
   function computeDuty(day, est) {
     const e = Object.assign({}, ESTIMATE, est || {});
-    const r = { errors: [], warnings: [], complete: false };
+    const r = { errors: [], warnings: [], alerts: [], complete: false };
     r.dateAbs = dateToAbs(day.date);
     if (r.dateAbs == null) { r.errors.push('Set a date for this duty.'); return r; }
 
@@ -322,12 +341,41 @@
       r.ciAuto = true;
     }
 
+    // Duty type: Standard, Extension or Split duty (split never uses the extension)
+    r.dutyTypeAsked = day.dutyType || (day.ext ? 'ext' : 'std');
+    let split = null;
+    if (r.dutyTypeAsked === 'split') {
+      if (legs.length < 2) {
+        r.alerts.push('Split duty needs at least two legs: add the leg after the break. Calculated as a standard duty.');
+      } else {
+        const k = Math.max(0, Math.min(legs.length - 2, Number.isInteger(+day.breakAfter) ? +day.breakAfter : 0));
+        split = { k, mode: e.ci2Mode === 'typed' ? 'typed' : 'locked', ci2: null, ci2Auto: false, ci2Custom: false, locked: false };
+      }
+    }
+    const ci2In = parseHM(day.ci2);
+    if (split && Number.isNaN(ci2In)) r.errors.push('2nd check-in must be HH:MM.');
+
     // Place every leg on the timeline after the one before it, filling blanks
     let prevOn = null;
     r.legTimes = legs.map((l, j) => {
       const before = prevOn;
       let off = null, offAuto = false, on = null, onAuto = false;
-      if (Number.isFinite(l.off)) {
+      if (split && j === split.k + 1 && prevOn != null) {
+        // first leg after the break: the 2nd check-in sits between the two parts
+        const rep = depOffset(l.type);
+        split.locked = split.mode === 'locked' && isLockedType(l.type);
+        let ci2 = null;
+        if (!split.locked && Number.isFinite(ci2In)) ci2 = nextAt(prevOn - 3 * H, ci2In);
+        if (Number.isFinite(l.off)) off = nextAt(ci2 != null ? ci2 : prevOn, l.off);
+        else if (Number.isFinite(l.turn)) { off = prevOn + l.turn; offAuto = true; }
+        else if (ci2 != null) { off = ci2 + rep; offAuto = true; }
+        else { off = prevOn + (REF.Split_MinGap - REF.Split_GapAdd) + rep; offAuto = true; }   // shortest Split
+        if (split.locked) {
+          if (Number.isFinite(ci2In)) { ci2 = off - clockDiff(mod(off), ci2In); split.ci2Custom = true; }
+          else ci2 = off - rep;
+        } else if (ci2 == null) { ci2 = off - rep; split.ci2Auto = true; }
+        split.ci2 = ci2;
+      } else if (Number.isFinite(l.off)) {
         const after = j === 0 ? (r.ci != null && !r.ciAuto && !r.ciCustom ? r.ci : r.dateAbs) : prevOn;
         if (after != null) off = nextAt(after, l.off);
       } else if (j === 0 && r.ci != null) {
@@ -379,7 +427,7 @@
     r.tzr = tzrCheck(r.tzCrossed);
     r.woclTz = day.woclTz || REF.Default_TZ;
     r.hb = !!day.hb;
-    r.ext = !!day.ext;
+    r.ext = (day.dutyType || (day.ext ? 'ext' : 'std')) === 'ext';
     r.maxTz = day.maxTz === '' || day.maxTz == null ? '' : Number(day.maxTz);
 
     if (r.ci == null || !placed.length || r.errors.length) return r;
@@ -411,8 +459,41 @@
     r.lastType = legs[legs.length - 1].type;
     r.checkOut = r.lastType === 'Positioning' ? 0 : REF.CheckOut;
     r.co = r.on + r.checkOut;
+    r.duty = r.on - r.ci + r.checkOut;
     r.fdp = r.on - r.ci;
-    r.duty = r.fdp + r.checkOut;
+
+    // Split duty: FDP = both parts, the break left out; duty (whole span) against Max DP
+    r.split = split;
+    r.splitValid = false;
+    if (split) {
+      const t2 = r.legTimes[split.k + 1];
+      split.ob1 = r.legTimes[split.k].on;
+      split.gap = split.ci2 - split.ob1;
+      split.counted = split.gap + REF.Split_GapAdd;
+      split.type = breakType(split.gap);
+      split.report = t2.off - split.ci2;
+      const rep = depOffset(legs[split.k + 1].type);
+      if (split.report < 0) r.warnings.push(`2nd check-in is after leg ${split.k + 2} off-block.`);
+      else if (!split.ci2Auto && split.report < rep) {
+        r.warnings.push(`2nd report time ${fmtDur(split.report)} is shorter than the ${fmtDur(rep)} for ${legs[split.k + 1].type}.`);
+      }
+      if (split.type) {
+        r.splitValid = true;
+        r.breakType = split.type;
+        r.gap = split.gap;
+        r.gapCounted = split.counted;
+        r.ci2 = split.ci2;
+        r.fdp1 = split.ob1 - r.ci;
+        r.fdp2 = r.on - split.ci2;
+        r.fdp = r.fdp1 + r.fdp2;
+        r.maxDp = maxDp(split.type);
+        r.dpMargin = r.maxDp - r.duty;
+      } else {
+        r.alerts.push(`The break of ${fmtDur(split.gap)} (on-block ${fmtClock(split.ob1)} to 2nd check-in ${fmtClock(split.ci2)}) is too short for a split duty: ` +
+          `it needs ${fmtDur(REF.Break_MinGap - REF.Split_GapAdd)} for a Break or ${fmtDur(REF.Split_MinGap - REF.Split_GapAdd)} for a Split. Calculated as a standard duty.`);
+      }
+    }
+    r.dutyType = r.splitValid ? 'split' : r.dutyTypeAsked === 'ext' ? 'ext' : 'std';
     r.baseMax = REF.Day_MaxFDP;
     r.sectorDed = sectorDed(r.sectors);
     r.maxFdp = maxFdp(r.localStart, r.localEnd, r.sectors, r.ext);
@@ -458,7 +539,7 @@
           r.restAvailable = r.schedCi - r.co;
         }
       }
-      if (r.complete) r.status = status(r.fdp, r.maxFdp, r.buffer == null ? null : r.buffer);
+      if (r.complete) r.status = status(r.fdp, r.maxFdp, r.buffer == null ? null : r.buffer, r.splitValid ? r.dpMargin : null);
     });
     return out;
   }
@@ -492,12 +573,20 @@
       }
       return { t: lo };
     };
-    const duty = search(r => r.complete && r.fdp <= r.maxFdp);
-    const rest = base.buffer != null ? search(r => r.complete && r.buffer != null && r.buffer >= 0) : null;
-    let binding = duty, by = 'FDP';
+    const fdp = search(r => r.complete && r.fdp <= r.maxFdp);
+    // split duty: the duty period also has to stay within Max DP
+    const dp = base.splitValid ? search(r => r.complete && (r.dpMargin == null || r.dpMargin >= 0)) : null;
+    let duty = fdp, dutyBy = 'FDP';
+    if (dp && !dp.open && !fdp.none && (dp.none || dp.t < fdp.t)) { duty = dp; dutyBy = 'DP'; }
+    // the next check-in stays where it is now (for the last day this avoids the ±12 h clock rule wrapping)
+    const sched = base.schedCi;
+    const rest = base.buffer != null ? search(r => r.complete && r.eciApplied != null && r.eciApplied <= sched) : null;
+    let binding = duty, by = dutyBy;
     if (rest && !rest.open && !duty.none && (rest.none || rest.t < duty.t)) { binding = rest; by = 'Rest'; }
-    return { duty, rest, binding, by, current: base.on };
+    return { duty, fdp, dp, dutyBy, rest, binding, by, current: base.on };
   }
+
+  const fmtClock = abs => { const m = mod(Math.round(abs)); return String(Math.floor(m / H)).padStart(2, '0') + ':' + String(m % H).padStart(2, '0'); };
 
   function fmtDur(min) {
     const m = Math.abs(Math.round(min));
@@ -509,7 +598,7 @@
     ESTIMATE, parseHM, dateToAbs, mod, fmtDur,
     airport, distanceNm, estimateBlock, tzDifference, tzOption,
     utcOffset, toLocal, clockDiff, woclOverlap, woclDed, sectorDed, maxFdp,
-    tzrCheck, restFloor, restNeed, cpEligible, cpr, depOffset, status, LOCKED_TYPES, isLockedType,
+    tzrCheck, restFloor, restNeed, cpEligible, cpr, depOffset, status, LOCKED_TYPES, isLockedType, breakType, maxDp,
     computeDuty, computeChain, latestOnBlocks
   });
 })(typeof window !== 'undefined' ? window : globalThis);

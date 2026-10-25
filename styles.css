@@ -721,3 +721,45 @@ kbd { font: 600 11px/1 var(--f-mono); padding: 2px 5px; border-radius: 4px; bord
 
 .theme-btn { min-width: 92px; }
 .theme-btn #theme-ico { font-size: 16px; line-height: 1; margin-right: 2px; }
+
+/* ---------- split duty ---------- */
+.split-inputs { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s4); align-items: flex-end; padding: 8px 12px; border-radius: 8px;
+  background: color-mix(in srgb, var(--t-lineage) 7%, var(--surface)); border: 1px dashed color-mix(in srgb, var(--t-lineage) 45%, var(--line)); }
+.split-inputs .seg button { font: 600 12.5px/1 var(--f-body); padding: 7px 10px; }
+.split-need { margin: 0; font-size: 13px; color: var(--bad); align-self: center; }
+.split-tag { font: 700 11px/1 var(--f-display); letter-spacing: .08em; text-transform: uppercase; padding: 3px 7px; border-radius: 999px;
+  background: color-mix(in srgb, var(--t-lineage) 15%, var(--surface)); color: var(--t-lineage); }
+.split-group h3 { color: var(--t-lineage); }
+.leg-head[data-split]:not([data-split=""]) { box-shadow: inset 3px 0 0 var(--t-lineage); }
+.leg-head[data-split]:not([data-split=""])::after {
+  content: attr(data-split); display: inline-block; margin-top: 4px; padding: 2px 6px; border-radius: 999px;
+  font: 700 10px/1.2 var(--f-display); letter-spacing: .08em; text-transform: uppercase;
+  background: color-mix(in srgb, var(--t-lineage) 15%, var(--surface)); color: var(--t-lineage);
+}
+.leg-head.split-bad::after { background: var(--bad-bg) !important; color: var(--bad) !important; }
+.leg-head.split-bad { box-shadow: inset 3px 0 0 var(--bad) !important; }
+
+/* timeline: break bridge, 2nd check-in knob, Max DP line, tab chip */
+.ct-break {
+  position: absolute; top: 80px; height: 8px; border-radius: 4px; z-index: 1;
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--t-lineage) 55%, transparent) 0 6px, transparent 6px 10px);
+}
+.ct-break.bad { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--bad) 60%, transparent) 0 6px, transparent 6px 10px); }
+.ct-break > .ct-chip { position: absolute; left: 50%; top: 22px; transform: translateX(-50%); z-index: 3; }
+.ct-break > .ct-chip small { color: var(--t-lineage); }
+.ct-break > .ct-chip em { background: color-mix(in srgb, var(--t-lineage) 14%, var(--surface)); color: var(--t-lineage); }
+.ct-break.bad > .ct-chip small, .ct-break.bad > .ct-chip em { color: var(--bad); }
+.ct-break.bad > .ct-chip em { background: var(--bad-bg); }
+.ct-h-ci2 { top: 75px; width: 16px; height: 16px; border-radius: 50%; border-width: 3px; border-color: var(--t-lineage); z-index: 4; }
+.ct-limit.ct-dp { border-left-color: var(--t-lineage); }
+.ct-limit.ct-dp .ct-flag { top: 50px; background: var(--t-lineage); color: var(--t-lineage-on); }
+.ct-limit.ct-dp.watch { border-left-color: var(--watch); } .ct-limit.ct-dp.watch .ct-flag { background: var(--watch); color: var(--surface); }
+.ct-limit.ct-dp.bad { border-left-color: var(--bad); } .ct-limit.ct-dp.bad .ct-flag { background: var(--bad); color: var(--surface); }
+.ct-tab-split {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 999px; white-space: nowrap;
+  background: var(--t-lineage); color: var(--t-lineage-on); font: 700 9.5px/1 var(--f-display); letter-spacing: .1em; text-transform: uppercase;
+}
+.ct-tab-split b { font: 700 11.5px/1 var(--f-mono); letter-spacing: 0; }
+.ct-tab-split.bad { background: var(--bad); color: var(--surface); }
+.k-dp { width: 0; height: 12px; background: none; border-left: 2px dashed var(--t-lineage); border-radius: 0; }
+.k-break { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--t-lineage) 55%, transparent) 0 4px, transparent 4px 7px); }

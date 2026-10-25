@@ -63,7 +63,8 @@
       return `<div class="kv"><dt>${label}</dt><dd>${clock(x.t, r.dateAbs)} <span class="lob-room ${room < 0 ? 'tone-bad' : room < R.REF.Watch_Threshold ? 'tone-watch' : ''}">${signed(room)}</span></dd></div>`;
     };
     return `<section class="calc-group lob-group"><h3>Latest on-block <span class="muted lob-sub">last leg</span></h3><dl>
-      ${show(L.duty, 'FDP only')}
+      ${show(L.fdp || L.duty, 'FDP only')}
+      ${L.dp ? show(L.dp, 'DP only') : ''}
       ${show(L.rest, 'Rest only')}
       ${show(L.binding, `Binding <span class="lob-by">${esc(L.by)}</span>`)}
     </dl></section>`;
@@ -88,7 +89,7 @@
     return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10);
   }
   const leg = (type, from, to, off, on) => ({ type, from, to, off: off || '', on: on || '' });
-  const dutyDefaults = () => ({ ci: '', tz: '', maxTz: '', woclTz: R.REF.Default_TZ, hb: false, ext: false, nextType: 'PAX', nextCi: '' });
+  const dutyDefaults = () => ({ ci: '', tz: '', maxTz: '', woclTz: R.REF.Default_TZ, hb: false, ext: false, dutyType: 'std', breakAfter: 0, ci2: '', nextType: 'PAX', nextCi: '' });
   const estDefaults = () => ({ speedKt: R.ESTIMATE.speedKt, allowance: R.ESTIMATE.allowance, turnaround: R.ESTIMATE.turnaround });
 
   function example() {
@@ -114,7 +115,13 @@
   let state = loadJSON(STORE_KEY);
   if (!state || !Array.isArray(state.days) || !state.days.length) state = example();
   state.est = Object.assign(estDefaults(), state.est || {});
-  state.days.forEach(d => { d.tz = ''; });   // time zones crossed is always calculated from the airports
+  state.days.forEach(d => {
+    d.tz = '';   // time zones crossed is always calculated from the airports
+    if (!d.dutyType) d.dutyType = d.ext ? 'ext' : 'std';
+  });
+  // 2nd check-in of a split duty: 'locked' (leg off-block − report time) or 'typed' (its own time)
+  state.ci2Mode = state.ci2Mode === 'typed' ? 'typed' : 'locked';
+  const estOf = () => Object.assign({}, state.est, { ci2Mode: state.ci2Mode });
   let shown = new Set((loadJSON(COLS_KEY) || []).filter(k => COL[k] && COL[k].hidden));
   const isVisible = k => !COL[k] || !COL[k].hidden || shown.has(k);
   let quiet = false;   // true while trying a move out (no saving, no redraw)
@@ -132,6 +139,10 @@
     return `<span class="t">${hm(abs)}</span>${shift ? `<sup class="shift" title="${shift > 0 ? shift + ' day(s) later' : 'day before'}">${shift > 0 ? '+' : ''}${shift}</sup>` : ''}`;
   }
   const dash = '<span class="muted">- - -</span>';
+  // the on-block at which FDP reaches Max FDP (a valid split's break does not count as FDP)
+  const fdpLimit = r => r.ci + r.maxFdp + (r.splitValid ? r.gap : 0);
+  const pillTone = v => v < 0 ? 'tone-bad' : v < R.REF.Watch_Threshold ? 'tone-watch' : 'tone-ok';
+  const LOCK_SVG = '<svg class="lock-ico" viewBox="0 0 12 14" aria-hidden="true"><rect x="1.5" y="6" width="9" height="7" rx="1.5"/><path d="M3.5 6V4.2a2.5 2.5 0 0 1 5 0V6"/></svg>';
   const hours = h => (Number.isInteger(h) ? h : h.toFixed(1)) + ' h';
 
   const SEVERITY = s => !s ? -1 : s === 'OK' ? 0 : s.startsWith('Observe') ? 1 : 2;
@@ -152,6 +163,10 @@
       if (k === 'schedCi') return '<span class="muted">not set</span>';
       if (k === 'maxTz') return '<span class="muted">-</span>';
       return dash;
+    }
+    if (k === 'ext' && r.splitValid) return `<span class="split-tag">${esc(r.breakType)}</span>`;
+    if (k === 'fdp' && r.splitValid) {
+      return `${dur(v)} <span class="auto-tag" title="1st part ${dur(r.fdp1)} + 2nd part ${dur(r.fdp2)}; the ${dur(r.gap)} break is left out">break excluded</span>`;
     }
     if (k === 'eciCp' && r.posOnly && v != null) {
       return `${clock(v, r.dateAbs)} <span class="auto-tag" title="No company-policy rest after a Positioning-only duty">no CP</span>`;
@@ -262,6 +277,26 @@
       </div>`;
   }
 
+  // Split duty inputs: where the break is, the 2nd check-in, and how that check-in behaves
+  function splitInputs(i, d) {
+    if (d.legs.length < 2) return `<p class="split-need">Split duty needs two legs or more. <button type="button" class="link-btn" data-act="add-leg" data-day="${i}">Add a leg</button></p>`;
+    const k = Math.min(d.legs.length - 2, Math.max(0, +d.breakAfter || 0));
+    const code = j => (d.legs[j].to || '').toUpperCase();
+    return `
+      <div class="split-inputs" role="group" aria-label="Split duty">
+        <label class="inp"><span>Break after</span>
+          <select class="field w-sel" id="d${i}-brk" data-day="${i}" data-field="breakAfter">
+            ${d.legs.slice(0, -1).map((l, j) => opt(j, k, `Leg ${j + 1}${code(j) ? ' · ' + code(j) : ''}`)).join('')}
+          </select></label>
+        <label class="inp"><span>2nd check-in <span class="lock-tag" data-out="ci2lock-${i}"></span></span>
+          <input class="field w-time" id="d${i}-ci2" data-day="${i}" data-field="ci2" value="${esc(d.ci2 || '')}" inputmode="numeric" maxlength="5" autocomplete="off"></label>
+        <div class="inp"><span>2nd check-in is</span>
+          <span class="seg ci2-mode" role="group" aria-label="2nd check-in behaviour (all days)">
+            <button type="button" data-ci2mode="locked" id="ci2m-locked-${i}" aria-pressed="${state.ci2Mode === 'locked'}" title="2nd check-in = off-block of the leg after the break − report time. Moving the leg moves the check-in.">Locked</button><button type="button" data-ci2mode="typed" id="ci2m-typed-${i}" aria-pressed="${state.ci2Mode === 'typed'}" title="2nd check-in is its own time, as in the Excel. Moving the leg leaves it where it is.">Typed</button>
+          </span></div>
+      </div>`;
+  }
+
   function dayCard(i, d, isLast) {
     const nextVal = isLast ? d.nextCi : state.days[i + 1].ci;
     return `
@@ -294,8 +329,12 @@
             <input class="field w-num" id="d${i}-maxtz" data-day="${i}" data-field="maxTz" value="${esc(d.maxTz)}" inputmode="decimal" maxlength="4" autocomplete="off" placeholder="-"></label>
           <div class="switches">
             <label class="switch"><input type="checkbox" id="d${i}-hb" data-day="${i}" data-field="hb"${d.hb ? ' checked' : ''}> Rest at homebase <span class="xl">H</span></label>
-            <label class="switch"><input type="checkbox" id="d${i}-ext" data-day="${i}" data-field="ext"${d.ext ? ' checked' : ''}> Extension <span class="xl">I</span></label>
           </div>
+          <label class="inp"><span>Duty type <span class="xl">I</span></span>
+            <select class="field w-sel" id="d${i}-dtype" data-day="${i}" data-field="dutyType">
+              ${opt('std', d.dutyType, 'Standard')}${opt('ext', d.dutyType, 'Extension')}${opt('split', d.dutyType, 'Split duty')}
+            </select></label>
+          ${d.dutyType === 'split' ? splitInputs(i, d) : ''}
         </div>
 
         ${legsTable(i, d)}
@@ -326,6 +365,7 @@
       <span><small>CI</small>${clock(r.ci, r.dateAbs)}</span>
       <span><small>On block</small>${clock(r.on, r.dateAbs)}</span>
       <span><small>FDP</small>${dur(r.fdp)} / ${dur(r.maxFdp)} ${pill(r.margin)}</span>
+      ${r.splitValid ? `<span><small>${esc(r.breakType)} ${dur(r.gap)} · DP</small>${dur(r.duty)} / ${dur(r.maxDp)} ${pill(r.dpMargin)}</span>` : ''}
       ${r.buffer != null ? `<span><small>Rest buffer</small>${pill(r.buffer)}</span>` : ''}
       ${L && L.t != null && !L.open ? `<span><small>Latest OB</small>${clock(L.t, r.dateAbs)} <span class="lob-by">${esc(r.lob.by)}</span></span>` : ''}`;
   }
@@ -353,10 +393,28 @@
 
   const kv = (k, r, extra) => `<div class="kv${extra ? ' extra' : ''}"><dt>${esc(label(k))} ${letter(k)}</dt><dd>${cell(k, r)}</dd></div>`;
 
+  function splitGroupHTML(r) {
+    const sp = r.split;
+    if (!sp || sp.gap == null) return '';
+    const row = (lab, val) => `<div class="kv"><dt>${lab}</dt><dd>${val}</dd></div>`;
+    const typeVal = r.splitValid
+      ? `<span class="pill tone-ok">${esc(r.breakType)}</span>`
+      : `<span class="pill tone-bad">Too short</span> <span class="muted">standard duty</span>`;
+    return `<section class="calc-group split-group"><h3>Split duty</h3><dl>
+      ${row('Type', typeVal)}
+      ${row('Break', `<span class="${r.splitValid ? '' : 'tone-bad'}">${dur(sp.gap)}</span> <span class="muted">${hm(sp.ob1)}–${hm(sp.ci2)}</span>`)}
+      ${row('Break counted <span class="muted">+0:30</span>', dur(sp.counted))}
+      ${row('2nd check-in', clock(sp.ci2, r.dateAbs))}
+      ${r.splitValid ? row('1st FDP', dur(r.fdp1)) + row('2nd FDP', dur(r.fdp2)) : ''}
+      ${r.splitValid ? row('Max DP', dur(r.maxDp)) + row('DP margin', `<span class="buf ${pillTone(r.dpMargin)}">${signed(r.dpMargin)}</span>`) : ''}
+    </dl></section>`;
+  }
+
   function calcHTML(r) {
     if (!r.complete) return '';
-    return CARD_GROUPS.map(([name, keys]) =>
-      `<section class="calc-group"><h3>${esc(name)}</h3><dl>${keys.filter(isVisible).map(k => kv(k, r, COL[k] && COL[k].hidden)).join('')}</dl></section>`).join('') + lobHTML(r);
+    return CARD_GROUPS.map(([name, keys], gi) =>
+      `<section class="calc-group"><h3>${esc(name)}</h3><dl>${keys.filter(isVisible).map(k => kv(k, r, COL[k] && COL[k].hidden)).join('')}</dl></section>` +
+      (gi === 0 ? splitGroupHTML(r) : '')).join('') + lobHTML(r);
   }
 
   function restHTML(r, day) {
@@ -440,18 +498,23 @@
 
   function chainRange(results) {
     let a = Infinity, b = -Infinity;
-    results.forEach(r => { if (r.complete) { a = Math.min(a, r.ci); b = Math.max(b, r.co, r.ci + r.maxFdp); } });
+    results.forEach(r => { if (r.complete) { a = Math.min(a, r.ci); b = Math.max(b, r.co, fdpLimit(r), r.splitValid ? r.ci + r.maxDp : -Infinity); } });
     return Number.isFinite(a) ? [Math.floor((a - 60) / 60) * 60, Math.ceil((b + 60) / 60) * 60] : null;
   }
 
   // Live readout next to whatever is being dragged
   function dragBubbleHTML(r, i, X) {
-    const names = { ci: 'Check-in', off: 'Off-block', on: 'On-block', leg: `Leg ${drag.j + 1}`, duty: `Day ${i + 1}` };
+    const names = { ci: 'Check-in', ci2: '2nd check-in', off: 'Off-block', on: 'On-block', leg: `Leg ${drag.j + 1}`, duty: `Day ${i + 1}` };
     const at = drag.kind === 'duty' ? r.ci : drag.kind === 'leg' ? r.legTimes[drag.j].off : drag.cur;
     const prev = lastResults[i - 1];
     const mTone = r.margin < 0 ? 'bad' : r.margin < R.REF.Watch_Threshold ? 'watch' : '';
     let lines = `<div class="bb-main"><b>${names[drag.kind]}</b><span class="t">${hm(at)}</span><em>${drag.delta ? signed(drag.delta) : '±0:00'}</em>${drag.snap ? `<i class="bb-snap">⟂ ${esc(drag.snap.label)}</i>` : ''}${drag.blocked ? `<i class="bb-stop">⛔ ${esc(drag.blocked)}</i>` : ''}${drag.fine ? '<i class="bb-snap">1 min</i>' : ''}</div>`;
     lines += `<div class="bb-sub"><span>FDP <b>${dur(r.fdp)}</b> / ${dur(r.maxFdp)}</span><span class="${mTone}">${signed(r.margin)}</span></div>`;
+    if (r.split && r.split.gap != null) {
+      lines += r.splitValid
+        ? `<div class="bb-sub"><span>${esc(r.breakType)} ${dur(r.gap)} · DP <b>${dur(r.duty)}</b> / ${dur(r.maxDp)}</span><span class="${r.dpMargin < 0 ? 'bad' : r.dpMargin < R.REF.Watch_Threshold ? 'watch' : ''}">${signed(r.dpMargin)}</span></div>`
+        : `<div class="bb-sub"><span>Break ${dur(r.split.gap)}</span><span class="bad">too short</span></div>`;
+    }
     if (prev && prev.buffer != null && (drag.kind === 'ci' || drag.kind === 'duty' || (drag.j === 0 && drag.kind !== 'on'))) {
       lines += `<div class="bb-sub"><span>Rest buffer</span><span class="${prev.buffer < 0 ? 'bad' : prev.buffer < R.REF.Watch_Threshold ? 'watch' : ''}">${signed(prev.buffer)}</span></div>`;
     } else if (r.buffer != null) {
@@ -473,7 +536,7 @@
     tlStart = start;
     // leave room on the right for the last day's tab and FDP label
     let end = range[1];
-    results.forEach(r => { if (r.complete) end = Math.max(end, r.ci + 400 / ppm, r.ci + r.maxFdp + 100 / ppm); });
+    results.forEach(r => { if (r.complete) end = Math.max(end, r.ci + 400 / ppm, fdpLimit(r) + 100 / ppm, r.splitValid ? r.ci + r.maxDp + 100 / ppm : -Infinity); });
     tlEnd = end;
     const X = t => ((t - start) * ppm).toFixed(1);
     const W = (a, b) => Math.max(0, (b - a) * ppm).toFixed(1);
@@ -493,7 +556,7 @@
     woclRanges(first.utcOffset, start, end).forEach(([a, b]) => { html += `<div class="ct-wocl" style="left:${X(a)}px;width:${W(a, b)}px"><span>WOCL</span></div>`; });
 
     const handle = (kind, i, j, abs, label) => {
-      const id = kind === 'ci' ? `h-ci-${i}` : `h-${kind}-${i}-${j}`;
+      const id = kind === 'ci' ? `h-ci-${i}` : kind === 'ci2' ? `h-ci2-${i}` : `h-${kind}-${i}-${j}`;
       return `<button type="button" class="ct-h ct-h-${kind}${drag && drag.id === id ? ' dragging' : ''}" id="${id}" data-drag="${kind}" data-day="${i}"${kind === 'ci' ? '' : ` data-leg="${j}"`} style="left:${X(abs)}px" aria-label="${label} ${hm(abs)}. Drag, or use the arrow keys to move it 5 minutes."><span>${hm(abs)}</span></button>`;
     };
 
@@ -502,7 +565,7 @@
     results.forEach((r, i) => {
       if (!r.complete) return;
       const day = state.days[i], lt = r.legTimes;
-      const limit = r.ci + r.maxFdp;
+      const limit = fdpLimit(r);
       const mTone = toneOf(r.margin, R.REF.Watch_Threshold);
       let g = '';
       g += `<div class="ct-block" style="left:${X(r.ci)}px;width:${W(r.ci, r.co)}px"></div>`;
@@ -515,14 +578,22 @@
         <div class="ct-tab" data-day="${i}" style="left:${X(r.ci)}px" title="${dragOpts.duty ? 'Drag the tab to move the whole duty' : ''}">
           <a class="ct-tab-day" href="#day-${i}">Day ${i + 1}</a>
           <span class="ct-tab-status ${statusTone(r.status)}" title="${esc(r.status)}"><small>Status</small><i></i><em>${esc(r.status)}</em></span>
+          ${r.split && r.split.gap != null ? `<span class="ct-tab-split${r.splitValid ? '' : ' bad'}" title="${r.splitValid ? `${esc(r.breakType)} duty: break ${dur(r.gap)}, Max DP ${dur(r.maxDp)}` : 'Break too short: calculated as a standard duty'}">${r.splitValid ? esc(r.breakType) : 'Split ✕'} <b>${dur(r.split.gap)}</b></span>` : ''}
           ${lobChip}
           <label class="ct-tab-ci"${r.ciCustom ? ' title="Custom check-in. The departure stays where it is."' : r.ciLocked ? ` title="Locked to leg 1: off-block − ${dur(R.depOffset(day.legs[0].type))} (${esc(day.legs[0].type)}). Type an earlier time for a longer check-in."` : ''}>${r.ciLocked && !r.ciCustom ? '<svg class="lock-ico" viewBox="0 0 12 14" aria-hidden="true"><rect x="1.5" y="6" width="9" height="7" rx="1.5"/><path d="M3.5 6V4.2a2.5 2.5 0 0 1 5 0V6"/></svg>' : ''}<small>CI</small><input class="ct-ci-input${ciBad ? ' invalid' : ''}${r.ciAuto && !r.ciLocked ? ' est' : ''}${r.ciCustom ? ' custom' : ''}" id="tci-${i}" data-day="${i}" data-field="ci" value="${esc(ciShown(day, r))}" placeholder="${hm(r.ci)}" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Day ${i + 1} check-in UTC"></label>
         </div>`;
       g += handle('ci', i, 0, r.ci, `Day ${i + 1} check-in`);
       g += `<div class="ct-seg ct-report" style="left:${X(r.ci)}px;width:${W(r.ci, lt[0].off)}px" title="Report ${dur(lt[0].off - r.ci)}"></div>`;
+      const sp = r.split && r.split.ci2 != null ? r.split : null;
       lt.forEach((t, j) => {
         const l = day.legs[j];
-        if (j > 0 && t.ground != null) {
+        if (sp && j === sp.k + 1) {
+          // the break between the two parts, the 2nd report, and the 2nd check-in knob
+          const ok = r.splitValid;
+          g += `<div class="ct-break${ok ? '' : ' bad'}" style="left:${X(sp.ob1)}px;width:${W(sp.ob1, sp.ci2)}px" title="${ok ? esc(r.breakType) : 'Break too short'} ${dur(sp.gap)} (counted ${dur(sp.counted)})">${(sp.ci2 - sp.ob1) * ppm < 96 ? '' : `<span class="ct-chip"><small>${ok ? esc(r.breakType) : 'Break'}</small><b>${dur(sp.gap)}</b><em>${ok ? 'DP ' + dur(r.maxDp) : 'too short'}</em></span>`}</div>`;
+          g += `<div class="ct-seg ct-report" style="left:${X(sp.ci2)}px;width:${W(sp.ci2, t.off)}px" title="2nd report ${dur(t.off - sp.ci2)}"></div>`;
+          g += handle('ci2', i, j, sp.ci2, `Day ${i + 1} 2nd check-in`);
+        } else if (j > 0 && t.ground != null) {
           g += `<div class="ct-turn ${t.ground < 0 ? 'bad' : ''}" style="left:${X(lt[j - 1].on)}px;width:${W(lt[j - 1].on, t.off)}px" title="Turnaround ${dur(t.ground)}"></div>`;
         }
         g += `<button type="button" class="ct-seg ct-leg ${TYPE_CLASS(l.type)}${drag && drag.kind === 'leg' && drag.i === i && drag.j === j ? ' dragging' : ''}" id="lg-${i}-${j}" data-goto-leg="${j}" data-day="${i}" style="left:${X(t.off)}px;width:${W(t.off, t.on)}px" title="Day ${i + 1} leg ${j + 1} · ${esc(legCodes(l))} · ${hm(t.off)}–${hm(t.on)} · ${dur(t.block)}. Click to edit it below."><span>${esc(legCodes(l))}</span></button>`;
@@ -545,6 +616,10 @@
       }
       g += `<button type="button" class="ct-add-leg" data-act="tl-add-leg" data-day="${i}" style="left:${X(r.co)}px" title="Add a leg to Day ${i + 1}" aria-label="Add a leg to Day ${i + 1}">+</button>`;
       g += `<div class="ct-limit ${mTone}" style="left:${X(limit)}px"><span class="ct-flag"><small>Max</small>${hm(limit)}</span></div>`;
+      if (r.splitValid) {
+        const dpEnd = r.ci + r.maxDp;
+        g += `<div class="ct-limit ct-dp ${toneOf(r.dpMargin, R.REF.Watch_Threshold)}" style="left:${X(dpEnd)}px" title="Max DP ${dur(r.maxDp)}: the duty has to end (check-out) by ${hm(dpEnd)}"><span class="ct-flag"><small>Max DP</small>${hm(dpEnd)}</span></div>`;
+      }
       g += `<div class="ct-fdp ${mTone}" style="left:${X(r.ci)}px;width:${W(r.ci, r.on)}px"><span class="ct-chip"><small>FDP</small><b>${dur(r.fdp)}</b><i>/ ${dur(r.maxFdp)}</i><em>${signed(r.margin)}</em></span></div>`;
       if (drag && drag.i === i) {
         if (dragOpts.ghost && drag.ghost) {
@@ -579,7 +654,7 @@
     const range = chainRange(results);
     if (tlFitPending && range && host.parentElement.clientWidth) {
       const done = results.filter(r => r.complete);
-      const needEnd = ppm => Math.max(range[1], ...done.map(r => Math.max(r.ci + 400 / ppm, r.ci + r.maxFdp + 100 / ppm)));
+      const needEnd = ppm => Math.max(range[1], ...done.map(r => Math.max(r.ci + 400 / ppm, fdpLimit(r) + 100 / ppm, r.splitValid ? r.ci + r.maxDp + 100 / ppm : -Infinity)));
       const fit = TL_SCALES.filter(sc => needEnd(sc / 60) - range[0] <= host.parentElement.clientWidth / (sc / 60));
       tlScale = fit.length ? fit[fit.length - 1] : TL_SCALES[0];
       tlFitPending = false;
@@ -598,10 +673,15 @@
   function applyTime(kind, i, j, abs, exact) {
     if (!exact) abs = Math.round(abs / dragOpts.step) * dragOpts.step;
     const day = state.days[i];
-    const t = kind === 'ci' ? null : lastResults[i].legTimes[j];
+    const t = kind === 'ci' || kind === 'ci2' ? null : lastResults[i].legTimes[j];
     const isoOf = a => new Date(Math.floor(a / R.DAY) * R.DAY * 60000).toISOString().slice(0, 10);
     const l0 = day.legs[0];
-    if (kind === 'ci' && l0 && R.isLockedType(l0.type)) {
+    if (kind === 'ci2') {
+      const res = lastResults[i], sp = res.split;
+      if (!sp) return;
+      const off = res.legTimes[sp.k + 1].off;
+      setCheckIn2(i, hm(Math.min(abs, off)));
+    } else if (kind === 'ci' && l0 && R.isLockedType(l0.type)) {
       // locked type: dragging the check-in sets a custom check-in; the departure stays
       setCheckIn(i, hm(Math.min(abs, lastResults[i].legTimes[0].off)));
     } else if (kind === 'ci') {
@@ -629,7 +709,7 @@
     save();
     update();
   }
-  const currentAbs = (kind, i, j) => kind === 'ci' ? lastResults[i].ci : lastResults[i].legTimes[j][kind];
+  const currentAbs = (kind, i, j) => kind === 'ci' ? lastResults[i].ci : kind === 'ci2' ? lastResults[i].split.ci2 : lastResults[i].legTimes[j][kind];
 
   let activeDay = null;
   // Highlight one day in both places: its lane on the timeline and its card below
@@ -683,10 +763,21 @@
     const out = [];
     if (!r || !r.complete) return out;
     const l0 = state.days[i].legs[0];
-    if (kind === 'on') out.push({ t: r.ci + r.maxFdp, label: 'Max FDP', strong: true });
+    if (kind === 'on') out.push({ t: fdpLimit(r), label: 'Max FDP', strong: true });
+    if (kind === 'on' && r.splitValid) out.push({ t: r.ci + r.maxDp - r.checkOut, label: 'Max DP', strong: true });
+    const sp = r.split;
+    if (sp && sp.ob1 != null) {
+      const shortest = (min, name) => out.push({ t: sp.ob1 + min - R.REF.Split_GapAdd, label: name, strong: true });
+      if (kind === 'ci2') { shortest(R.REF.Split_MinGap, 'Shortest Split'); shortest(R.REF.Break_MinGap, 'Shortest Break'); }
+      if ((kind === 'off' || kind === 'leg') && j === sp.k + 1) {
+        const rp = R.depOffset(state.days[i].legs[j].type);
+        out.push({ t: sp.ob1 + R.REF.Split_MinGap - R.REF.Split_GapAdd + rp, label: 'Shortest Split', strong: true });
+        out.push({ t: sp.ob1 + R.REF.Break_MinGap - R.REF.Split_GapAdd + rp, label: 'Shortest Break', strong: true });
+      }
+    }
     if (kind === 'on' && j === state.days[i].legs.length - 1 && r.lob) {
       const L = r.lob;
-      if (L.duty && L.duty.t != null && !L.duty.open) out.push({ t: L.duty.t, label: 'Latest OB · FDP', strong: true });
+      if (L.duty && L.duty.t != null && !L.duty.open) out.push({ t: L.duty.t, label: 'Latest OB · ' + (L.dutyBy || 'FDP'), strong: true });
       if (L.rest && L.rest.t != null && !L.rest.open) out.push({ t: L.rest.t, label: 'Latest OB · rest', strong: true });
     }
     if ((kind === 'off' || kind === 'leg') && j > 0) out.push({ t: r.legTimes[j - 1].on + state.est.turnaround, label: 'Standard turnaround', strong: true });
@@ -708,6 +799,7 @@
     const ciAnchored = ciTyped && (!r.ciLocked || !off0Typed);
     return {
       ci: ciTyped ? r.ci : null,
+      ci2: Number.isFinite(R.parseHM(day.ci2)) && r.split && r.split.ci2 != null ? r.split.ci2 : null,
       offs: day.legs.map((l, j) => Number.isFinite(R.parseHM(l.off)) ? r.legTimes[j].off : null),
       ons: day.legs.map((l, j) => Number.isFinite(R.parseHM(l.on)) ? r.legTimes[j].on : null),
       anchor: ciAnchored ? r.ci : r.legTimes[0].off
@@ -716,6 +808,7 @@
   function applyDuty(i, base, delta) {
     const day = state.days[i];
     if (base.ci != null) day.ci = hm(base.ci + delta);
+    if (base.ci2 != null) day.ci2 = hm(base.ci2 + delta);
     base.offs.forEach((t, j) => { if (t != null) day.legs[j].off = hm(t + delta); });
     base.ons.forEach((t, j) => { if (t != null) day.legs[j].on = hm(t + delta); });
     day.date = new Date(Math.floor((base.anchor + delta) / R.DAY) * R.DAY * 60000).toISOString().slice(0, 10);
@@ -745,11 +838,12 @@
   function violates(res, i) {
     const r = res[i], p = res[i - 1];
     if (!r || !r.complete) return false;
-    return r.fdp > r.maxFdp || (r.buffer != null && r.buffer < 0) || (!!p && p.buffer != null && p.buffer < 0);
+    return r.fdp > r.maxFdp || (r.splitValid && r.dpMargin < 0) || (r.buffer != null && r.buffer < 0) || (!!p && p.buffer != null && p.buffer < 0);
   }
   function whyViolates(res, i) {
     const r = res[i], p = res[i - 1];
     if (r && r.complete && r.fdp > r.maxFdp) return 'Max FDP';
+    if (r && r.complete && r.splitValid && r.dpMargin < 0) return 'Max DP';
     if (r && r.buffer != null && r.buffer < 0) return 'Min rest after';
     if (p && p.buffer != null && p.buffer < 0) return 'Min rest before';
     return 'limit';
@@ -787,7 +881,7 @@
     closeEditor();
     const kind = h.dataset.drag, i = +h.dataset.day, j = +h.dataset.leg || 0;
     const cur = currentAbs(kind, i, j);
-    const names = { ci: 'Check-in', off: `Leg ${j + 1} off-block`, on: `Leg ${j + 1} on-block` };
+    const names = { ci: 'Check-in', ci2: '2nd check-in', off: `Leg ${j + 1} off-block`, on: `Leg ${j + 1} on-block` };
     const rect = h.getBoundingClientRect();
     const box = document.createElement('div');
     box.className = 'ct-editor';
@@ -847,7 +941,7 @@
     const r = lastResults[i], sc = byId('ctl-scroll');
     if (!r || !r.complete || !sc) return;
     const L = r.lob && r.lob.binding && r.lob.binding.t != null && !r.lob.binding.open ? r.lob.binding.t : r.co;
-    const a = r.ci - 60, b = Math.max(r.co, r.ci + r.maxFdp, L) + 120;
+    const a = r.ci - 60, b = Math.max(r.co, fdpLimit(r), L, r.splitValid ? r.ci + r.maxDp : -Infinity) + 120;
     const fit = TL_SCALES.filter(x => (b - a) / 60 * x <= sc.clientWidth - 40);
     tlScale = fit.length ? fit[fit.length - 1] : TL_SCALES[0];
     update();
@@ -905,6 +999,12 @@
       { head: `Day ${i + 1} <span>${esc(day.date || '')}</span>` },
       { label: 'Zoom to this day', run: () => zoomToDay(i) },
       { label: day.collapsed ? 'Show day report' : 'Minimise day report', run: () => setCollapsed(i, !day.collapsed) },
+      { sep: true },
+      ...[['std', 'Standard'], ['ext', 'Extension'], ['split', 'Split duty']].map(([v, name]) => ({
+        label: name, on: (day.dutyType || 'std') === v, disabled: v === 'split' && day.legs.length < 2, hint: v === 'split' && day.legs.length < 2 ? 'needs 2 legs' : '',
+        run: () => { const sel = byId(`d${i}-dtype`); if (sel) { sel.value = v; onField({ target: sel }); } }
+      })),
+      { sep: true },
       { label: 'Add a leg', run: () => { pushHistory(); const res = lastResults[i]; const lastOn = res.legTimes[res.legTimes.length - 1].on; const prev = day.legs[day.legs.length - 1]; day.legs.push(leg('PAX', prev ? prev.to : '', '', '', hm(lastOn + state.est.turnaround + 60))); save(); renderChain(); } },
       { sep: true },
       { label: 'Delete day', danger: true, disabled: state.days.length < 2, run: () => { pushHistory(); state.days.splice(i, 1); tlFitPending = true; save(); renderChain(); } }
@@ -1245,10 +1345,10 @@
 
   // Recalculate and refresh every output without touching what is being typed
   function update() {
-    const results = R.computeChain(state.days, state.est);
+    const results = R.computeChain(state.days, estOf());
     lastResults = results;
     if (quiet) return;
-    results.forEach((r, i) => { r.lob = r.complete ? R.latestOnBlocks(state.days, i, state.est) : null; });
+    results.forEach((r, i) => { r.lob = r.complete ? R.latestOnBlocks(state.days, i, estOf()) : null; });
     renderChainTimeline(results);
     results.forEach((r, i) => {
       const day = state.days[i];
@@ -1318,7 +1418,26 @@
         });
       });
 
-      setOut(`notes-${i}`, r.errors.map(e => `<li class="err">${esc(e)}</li>`).join('') + r.warnings.map(w => `<li class="warn">${esc(w)}</li>`).join(''));
+      setOut(`notes-${i}`, r.errors.map(e => `<li class="err">${esc(e)}</li>`).join('') + (r.alerts || []).map(a => `<li class="err">${esc(a)}</li>`).join('') + r.warnings.map(w => `<li class="warn">${esc(w)}</li>`).join(''));
+      const sp = r.split;
+      const ci2El = byId(`d${i}-ci2`);
+      if (ci2El) {
+        const shownCi2 = String(day.ci2 || '').trim() ? day.ci2 : sp && sp.locked && sp.ci2 != null ? hm(sp.ci2) : '';
+        syncVal(ci2El, shownCi2);
+        setCalc(ci2El, sp ? sp.ci2 : null, !!(sp && sp.ci2Auto), r.dateAbs);
+        ci2El.classList.toggle('locked', !!(sp && sp.locked && !sp.ci2Custom));
+        ci2El.classList.toggle('custom', !!(sp && sp.ci2Custom));
+      }
+      const leg2 = sp ? day.legs[sp.k + 1] : null;
+      setOut(`ci2lock-${i}`, !sp || sp.ci2 == null ? ''
+        : sp.ci2Custom ? `custom · report ${dur(sp.report)} <button type="button" class="link-btn reset-ci" data-act="ci2-reset" data-day="${i}" title="Back to the standard report time">Reset</button>`
+        : sp.locked ? `${LOCK_SVG} leg ${sp.k + 2} − ${dur(R.depOffset(leg2.type))}`
+        : sp.ci2Auto ? 'est.' : `report ${dur(sp.report)}`);
+      day.legs.forEach((l, j) => {
+        const lh = byId(`lh-${i}-${j}`);
+        if (lh) lh.dataset.split = sp && sp.gap != null && j === sp.k + 1 ? (r.splitValid ? `${r.breakType} ${dur(sp.gap)}` : `Break ${dur(sp.gap)} ✕`) : '';
+        if (lh) lh.classList.toggle('split-bad', !!(sp && j === sp.k + 1 && !r.splitValid));
+      });
       if (!isLast) setOut(`rest-${i}`, restHTML(r, day));
     });
     // Chain table + keep every copy of the same value in step
@@ -1351,7 +1470,7 @@
   }
 
   /* ---------- events ---------- */
-  const TIME_FIELDS = ['off', 'on', 'ci', 'nextCi', 'lastOn', 'turn'];
+  const TIME_FIELDS = ['off', 'on', 'ci', 'ci2', 'nextCi', 'lastOn', 'turn'];
 
   // Check-in typed anywhere (day card, chain table, timeline, previous day's "next check-in").
   // For a locked departure type it moves leg 1's off-block instead.
@@ -1372,6 +1491,18 @@
     } else {
       day.ci = val;
     }
+  }
+
+  // 2nd check-in of a split duty. A typed time keeps the departure where it is.
+  function setCheckIn2(i, val) {
+    const day = state.days[i], r = lastResults[i], sp = r && r.split;
+    const t = R.parseHM(val);
+    if (sp && Number.isFinite(t) && r.legTimes && r.legTimes[sp.k + 1] && r.legTimes[sp.k + 1].off != null && r.legTimes[sp.k].on != null) {
+      const lg = day.legs[sp.k + 1], off = r.legTimes[sp.k + 1].off;
+      if (!Number.isFinite(R.parseHM(lg.off)) && !Number.isFinite(R.parseHM(lg.turn))) lg.turn = dur(off - r.legTimes[sp.k].on);
+      if (sp.locked && t === R.mod(off - R.depOffset(lg.type))) { day.ci2 = ''; return; }   // the standard time = locked again
+    }
+    day.ci2 = val;
   }
 
   function onField(e) {
@@ -1417,6 +1548,27 @@
       day.legs[+el.dataset.leg][f] = val;
     } else if (f === 'ci') {
       setCheckIn(i, val);
+    } else if (f === 'ci2') {
+      setCheckIn2(i, val);
+    } else if (f === 'dutyType' || f === 'breakAfter') {
+      pushHistory();
+      if (f === 'dutyType') {
+        day.dutyType = val;
+        day.ext = val === 'ext';
+        if (val === 'split') {
+          // put the break at the longest turnaround
+          const lt = (lastResults[i] && lastResults[i].legTimes) || [];
+          let best = 0, bestG = -Infinity;
+          lt.forEach((t, j) => { if (j > 0 && t.ground != null && t.ground > bestG) { bestG = t.ground; best = j - 1; } });
+          day.breakAfter = best;
+        }
+      } else {
+        day.breakAfter = +val;
+      }
+      day.ci2 = '';
+      save();
+      renderChain();
+      return;
     } else {
       day[f] = val;
     }
@@ -1439,10 +1591,17 @@
 
   let clearArmed = null;
   function onClick(e) {
+    const modeBtn = e.target.closest('[data-ci2mode]');
+    if (modeBtn) {
+      state.ci2Mode = modeBtn.dataset.ci2mode === 'typed' ? 'typed' : 'locked';
+      save();
+      renderChain();
+      return;
+    }
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
     const act = btn.dataset.act, i = +btn.dataset.day;
-    if (['add-leg', 'del-leg', 'add-day', 'del-day', 'tl-add-leg', 'tl-add-day', 'tl-del-leg', 'ci-reset'].includes(act)) pushHistory();
+    if (['add-leg', 'del-leg', 'add-day', 'del-day', 'tl-add-leg', 'tl-add-day', 'tl-del-leg', 'ci-reset', 'ci2-reset'].includes(act)) pushHistory();
     if (act === 'add-leg') {
       const legs = state.days[i].legs;
       const prev = legs[legs.length - 1];
@@ -1487,6 +1646,8 @@
       update();
       const sc = byId('ctl-scroll'); if (sc) sc.scrollLeft = 0;
       return;
+    } else if (act === 'ci2-reset') {
+      state.days[i].ci2 = '';
     } else if (act === 'toggle-day') {
       setCollapsed(i, !state.days[i].collapsed);
       return;
