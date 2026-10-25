@@ -55,9 +55,13 @@ or use the VS Code "Live Server" extension.
     Magnetic snap also pulls the last on-block onto them.
   - The timeline and day cards are linked: hovering or working in one highlights the other, and
     clicking a leg jumps to it in its day card.
-- Click a flight on the timeline: that day's full report opens under the timeline (legs, Maximum FDP,
-  Split duty, Minimum rest, Check, Latest on-block), updating live while you drag. ‹ › step through the
-  days, "Open day card" jumps to the card, × (or clicking the same flight again) closes it.
+- Click a flight on the timeline: that day's own card (all inputs, leg columns, duty type, split box
+  and the full report) opens right under its lane, and the later days move down to make room. It is the
+  real card, moved up from the list (a placeholder marks its spot), so everything can be edited there
+  and the timeline, card and chain table stay in step. ‹ › step through the days, "Back to the day list"
+  returns it, × or clicking the same flight again closes it.
+- Shared selection: hovering or working in a lane, a card or a chain-table row highlights the same day
+  in all three; clicking a chain-table row opens that day under the timeline.
 - Speed: page outputs are looked up once and cached, latest on-block only re-works the day and the next
   check-in (and only the dragged day while dragging), the overview redraws once per frame, and day cards
   off screen are skipped by the browser (content-visibility).

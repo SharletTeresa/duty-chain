@@ -777,41 +777,6 @@ kbd { font: 600 11px/1 var(--f-mono); padding: 2px 5px; border-radius: 4px; bord
 .ct-type-sel option { color: var(--ink); background: var(--surface); text-transform: none; font: 500 14px var(--f-body); letter-spacing: 0; }
 .ct-tab-split { background: color-mix(in srgb, var(--t-lineage) 25%, transparent); color: var(--surface); }
 
-/* ---------- day report inside the timeline ---------- */
-.ctl-report {
-  border: 1px solid var(--line); border-top: 4px solid var(--dc, var(--accent)); border-radius: 10px; background: var(--surface);
-  box-shadow: 0 14px 30px -24px color-mix(in srgb, var(--ink) 70%, transparent); overflow: hidden;
-  animation: rp-in .18s ease-out;
-}
-@keyframes rp-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .ctl-report { animation: none; } }
-.rp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--sunken); }
-.rp-head h3 { margin: 0; font: 700 18px/1 var(--f-display); letter-spacing: .04em; text-transform: uppercase; color: var(--ink); }
-.rp-head h3 small { font: 600 12px/1 var(--f-mono); letter-spacing: 0; text-transform: none; color: var(--muted); margin-left: 4px; }
-.rp-dtype { font: 700 10.5px/1 var(--f-display); letter-spacing: .1em; text-transform: uppercase; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-.rp-route { font: 500 13px/1.2 var(--f-mono); color: var(--muted); }
-.rp-route b { color: var(--ink); font-weight: 600; }
-.rp-tools { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
-.rp-nav { font-size: 20px; line-height: 1; }
-.rp-nav:disabled { opacity: .35; cursor: default; }
-.rp-legs { list-style: none; margin: 0; padding: 10px 12px 2px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.rp-leg {
-  display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px 6px 8px; border-radius: 8px; cursor: pointer;
-  border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 500 12.5px/1 var(--f-mono);
-}
-.rp-leg i { width: 10px; height: 22px; border-radius: 3px; background: var(--type); flex: none; }
-.rp-leg b { font-weight: 700; }
-.rp-leg span { color: var(--muted); }
-.rp-leg em { font-style: normal; padding: 2px 6px; border-radius: 999px; background: var(--sunken); }
-.rp-leg:hover { border-color: var(--type); }
-.rp-leg.is-sel { border-color: var(--type); box-shadow: 0 0 0 2px color-mix(in srgb, var(--type) 40%, transparent); }
-.rp-break { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; font: 600 12px/1 var(--f-mono);
-  background: color-mix(in srgb, var(--t-lineage) 14%, var(--surface)); color: var(--t-lineage); border: 1px dashed color-mix(in srgb, var(--t-lineage) 50%, transparent); }
-.rp-break small { font: 700 9.5px/1 var(--f-display); letter-spacing: .12em; text-transform: uppercase; }
-.rp-break em { font-style: normal; font-family: var(--f-body); }
-.rp-break.bad { color: var(--bad); background: var(--bad-bg); border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
-.rp-calc { border-top: 0; }
-.rp-notes { margin: 0; padding: 0 12px 12px 30px; }
 button.ct-leg.is-sel { outline: 3px solid var(--ink); outline-offset: 2px; z-index: 2; }
 
 /* speed: the browser skips laying out and painting day cards and the chain table while they are off screen */
@@ -819,3 +784,40 @@ button.ct-leg.is-sel { outline: 3px solid var(--ink); outline-offset: 2px; z-ind
 .day.collapsed { contain-intrinsic-size: auto 110px; }
 .summary { content-visibility: auto; contain-intrinsic-size: auto 420px; }
 .ctl-scroll { contain: content; }
+
+/* ---------- day card opened inside the timeline ---------- */
+.ctl-stage { position: relative; min-width: 0; }
+[data-dayviz="lanes"] .ct-canvas { height: calc(196px + (var(--lanes) - 1) * 140px + var(--rp-gap, 0px)); }
+[data-dayviz="lanes"] .ct-g.after-rp { transform: translateY(calc(var(--lane) * 140px + var(--rp-gap, 0px))); }
+.ct-g.rp-open::after { background: color-mix(in srgb, var(--dc, var(--accent)) 10%, transparent); box-shadow: inset 3px 0 0 var(--dc, var(--accent)); }
+.ctl-report {
+  position: absolute; left: 6px; right: 6px; z-index: 6; border-radius: 12px; background: var(--surface);
+  border: 1px solid var(--line); border-top: 4px solid var(--dc, var(--accent));
+  box-shadow: 0 22px 44px -26px color-mix(in srgb, var(--ink) 75%, transparent);
+  animation: rp-in .18s ease-out;
+}
+.ctl-report::before { /* little pointer up to the lane */
+  content: ""; position: absolute; top: -11px; left: 28px; border: 7px solid transparent; border-bottom-color: var(--dc, var(--accent));
+}
+@keyframes rp-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ctl-report { animation: none; } }
+.rp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--sunken); border-radius: 8px 8px 0 0; }
+.rp-title { font: 700 15px/1 var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
+.rp-title small { font: 600 11px/1 var(--f-display); color: var(--muted); }
+.rp-nav { font-size: 20px; line-height: 1; }
+.rp-nav:disabled { opacity: .35; cursor: default; }
+.rp-tools { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+.rp-card .day { border: 0; border-radius: 0 0 12px 12px; box-shadow: none !important; margin: 0; content-visibility: visible; }
+.rp-card .day.collapsed .day-body { display: block; }
+.rp-card .day .day-summary, .rp-card .collapse-btn { display: none !important; }
+.rp-card .day.collapsed .day-head { border-bottom: 1px solid var(--line); }
+.day-away {
+  display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 14px 16px; border-radius: var(--r);
+  border: 1px dashed var(--line); color: var(--muted); background: var(--sunken);
+}
+.leg-head.is-sel { outline: 3px solid var(--ink); outline-offset: -3px; }
+
+/* chain table shares the selection */
+#summary-table tbody tr[data-row] { cursor: pointer; }
+#summary-table tbody tr.is-active td { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+#summary-table tbody tr.is-open td.day-cell { box-shadow: inset 4px 0 0 var(--accent); font-weight: 700; color: var(--accent); }

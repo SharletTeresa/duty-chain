@@ -375,6 +375,7 @@
     forgetOuts();
     $('#chain').innerHTML = state.days.map((d, i) => dayCard(i, d, i === n - 1)).join('') +
       `<div class="chain-end"><button type="button" class="btn ghost" data-act="add-day" id="btn-add-day-end">+ Add duty day</button></div>`;
+    mountReport();
     renderSummary();
     update();
     if (activeDay != null) { const d = byId(`day-${activeDay}`); if (d) d.classList.add('is-active'); }
@@ -457,7 +458,7 @@
       <tr><th rowspan="2" class="day-cell">Duty</th>${groups.map(g => `<th colspan="${g.span}" class="group-start">${esc(g.name)}</th>`).join('')}</tr>
       <tr>${cols.map(c => `<th class="${c.hidden ? 'extra ' : ''}${firsts.has(c.k) ? 'group-start' : ''}">${esc(c.label)}<span class="xl">${c.x}</span></th>`).join('')}</tr>
     </thead>`;
-    const body = state.days.map((d, i) => `<tr>
+    const body = state.days.map((d, i) => `<tr data-row="${i}" class="${activeDay === i ? 'is-active' : ''}${reportDay === i ? ' is-open' : ''}" title="Click to open Day ${i + 1} in the timeline">
       <td class="day-cell">Day ${i + 1}</td>
       ${cols.map(c => {
         const cls = `${c.txt ? 'txt ' : ''}${c.hidden ? 'extra ' : ''}${firsts.has(c.k) ? 'group-start' : ''}`;
@@ -649,7 +650,7 @@
           groups[i + 1];
       }
     });
-    html += groups.map((g, i) => g ? `<div class="ct-g${activeDay === i ? ' is-active' : ''}${i === results.length - 1 ? ' last' : ''}" data-lane="${i}" data-tone="${results[i].complete ? statusTone(results[i].status).replace('tone-', '') : ''}" style="--lane:${i};--dc:var(--d${(i % 4) + 1})">${g}</div>` : '').join('');
+    html += groups.map((g, i) => g ? `<div class="ct-g${activeDay === i ? ' is-active' : ''}${i === results.length - 1 ? ' last' : ''}${reportDay != null && i > reportDay ? ' after-rp' : ''}${reportDay === i ? ' rp-open' : ''}" data-lane="${i}" data-tone="${results[i].complete ? statusTone(results[i].status).replace('tone-', '') : ''}" style="--lane:${i};--dc:var(--d${(i % 4) + 1})">${g}</div>` : '').join('');
     html += `<div class="ct-cursor" id="ct-cursor" hidden><span></span></div>`;
     return `<div class="ct-canvas" style="width:${Math.round((end - start) * ppm)}px;--lanes:${results.length}">${html}</div>`;
   }
@@ -728,6 +729,7 @@
     activeDay = i;
     document.querySelectorAll('.ct-g').forEach(g => g.classList.toggle('is-active', +g.dataset.lane === i));
     document.querySelectorAll('.day').forEach(d => d.classList.toggle('is-active', d.id === `day-${i}`));
+    document.querySelectorAll('#summary-table tr[data-row]').forEach(tr => tr.classList.toggle('is-active', +tr.dataset.row === i));
     if (scrollLane) {
       const g = document.querySelector(`.ct-g[data-lane="${i}"] .ct-block`);
       const sc = byId('ctl-scroll');
@@ -916,68 +918,97 @@
   }
   function closeEditor() { document.querySelectorAll('.ct-editor').forEach(b => b.remove()); }
 
-  /* ---------- day report in the timeline: click a flight to see its day ---------- */
-  let reportDay = null, reportLeg = null, reportLast = '';
-  function reportHTML(i) {
-    const r = lastResults[i], day = state.days[i];
-    if (!r || !day) return '';
-    const n = state.days.length;
-    const sp = r.split;
-    const legs = (r.legTimes || []).map((t, j) => {
-      const l = day.legs[j];
-      const brk = sp && sp.gap != null && j === sp.k + 1
-        ? `<li class="rp-break${r.splitValid ? '' : ' bad'}"><small>${r.splitValid ? esc(r.breakType) : 'Break'}</small><b>${dur(sp.gap)}</b>${r.splitValid ? '' : '<em>too short</em>'}</li>` : '';
-      return brk + `<li><button type="button" class="rp-leg ${TYPE_CLASS(l.type)}${reportLeg === j ? ' is-sel' : ''}" data-act="rp-leg" data-day="${i}" data-leg="${j}" title="Leg ${j + 1}">
-        <i></i><b>${esc(legCodes(l))}</b><span>${t.off != null ? hm(t.off) : '--:--'}–${t.on != null ? hm(t.on) : '--:--'}</span><em>${t.block != null ? dur(t.block) : ''}</em></button></li>`;
-    }).join('');
-    const notes = r.errors.map(e => `<li class="err">${esc(e)}</li>`).join('') + (r.alerts || []).map(a => `<li class="err">${esc(a)}</li>`).join('') + r.warnings.map(w => `<li class="warn">${esc(w)}</li>`).join('');
-    return `
-      <div class="rp-head">
-        <button type="button" class="icon-btn rp-nav" data-act="rp-prev" aria-label="Previous day"${i === 0 ? ' disabled' : ''}>‹</button>
-        <h3>Day ${i + 1} <small>${esc(day.date ? fmtDay(R.dateToAbs(day.date)) : '')}</small></h3>
-        ${r.complete ? `<span class="pill ${statusTone(r.status)}">${esc(r.status)}</span>` : '<span class="pill">Incomplete</span>'}
-        <span class="rp-dtype">${esc({ std: 'Standard', ext: 'Extension', split: 'Split duty' }[day.dutyType || 'std'])}</span>
-        <span class="rp-route">${routeHTML(day)}</span>
-        <span class="rp-tools">
-          <button type="button" class="link-btn" data-act="rp-card" data-day="${i}">Open day card</button>
-          <button type="button" class="icon-btn rp-nav" data-act="rp-next" aria-label="Next day"${i >= n - 1 ? ' disabled' : ''}>›</button>
-          <button type="button" class="icon-btn" data-act="rp-close" aria-label="Close the day report">×</button>
-        </span>
-      </div>
-      <ol class="rp-legs">${legs}</ol>
-      ${r.complete ? `<div class="calc rp-calc">${calcHTML(r)}</div>` : ''}
-      ${notes ? `<ul class="notes rp-notes">${notes}</ul>` : ''}`;
+  /* ---------- the day card opens inside the timeline, under its lane ---------- */
+  // The real card is moved (not copied) into the panel, so every field keeps working;
+  // a placeholder holds its spot in the list below.
+  let reportDay = null, reportLeg = null, reportBarLast = '';
+  function returnCard() {
+    const slot = byId('rp-card');
+    if (!slot) return;
+    const card = slot.querySelector('.day');
+    if (card) {
+      const ph = byId(card.id.replace('day-', 'day-away-'));
+      if (ph) ph.replaceWith(card); else card.remove();
+    }
+    slot.replaceChildren();
   }
-  function renderReport() {
-    const host = byId('ctl-report');
-    if (!host) return;
-    if (reportDay == null || reportDay >= state.days.length) {
+  function mountReport() {
+    const host = byId('ctl-report'), slot = byId('rp-card'), canvasHost = byId('ctl-canvas');
+    if (!host || !slot) return;
+    if (reportDay != null && (reportDay < 0 || reportDay >= state.days.length)) reportDay = null;
+    returnCard();
+    const card = reportDay == null ? null : byId(`day-${reportDay}`);
+    if (!card) {
       reportDay = null;
-      if (!host.hidden) { host.hidden = true; host.innerHTML = ''; reportLast = ''; }
+      host.hidden = true;
+      if (canvasHost) canvasHost.style.removeProperty('--rp-gap');
+      reportBarLast = '';
       return;
     }
-    const html = reportHTML(reportDay);
+    const ph = document.createElement('div');
+    ph.className = 'day-away';
+    ph.id = `day-away-${reportDay}`;
+    ph.innerHTML = `<span>Day ${reportDay + 1} is open in the chain timeline.</span>
+      <button type="button" class="link-btn" data-act="rp-show">Show it</button>
+      <button type="button" class="link-btn" data-act="rp-list">Put it back here</button>`;
+    card.before(ph);
+    slot.appendChild(card);
     host.hidden = false;
+    host.style.top = `${1 + 162 + reportDay * 140 + 6}px`;   // just under the day's lane
     host.style.setProperty('--dc', `var(--d${(reportDay % 4) + 1})`);
-    if (html !== reportLast) { host.innerHTML = html; reportLast = html; }
+    renderReportBar();
+    sizeReportGap();
+  }
+  // the lanes below make room for the panel
+  function sizeReportGap() {
+    const host = byId('ctl-report'), canvasHost = byId('ctl-canvas');
+    if (!host || !canvasHost || host.hidden) return;
+    canvasHost.style.setProperty('--rp-gap', (host.offsetHeight + 14) + 'px');
+  }
+  function renderReportBar() {
+    const bar = byId('rp-bar');
+    if (!bar || reportDay == null) return;
+    const i = reportDay, n = state.days.length, r = lastResults[i];
+    const html = `
+      <button type="button" class="icon-btn rp-nav" data-act="rp-prev" aria-label="Previous day"${i === 0 ? ' disabled' : ''}>‹</button>
+      <span class="rp-title">Day ${i + 1} <small>of ${n}</small></span>
+      <button type="button" class="icon-btn rp-nav" data-act="rp-next" aria-label="Next day"${i >= n - 1 ? ' disabled' : ''}>›</button>
+      ${r && r.complete ? `<span class="pill ${statusTone(r.status)}">${esc(r.status)}</span>` : ''}
+      <span class="rp-tools">
+        <button type="button" class="link-btn" data-act="rp-list">Back to the day list ↓</button>
+        <button type="button" class="icon-btn" data-act="rp-close" aria-label="Close" title="Close">×</button>
+      </span>`;
+    if (html !== reportBarLast) { bar.innerHTML = html; reportBarLast = html; }
   }
   function openReport(i, j, scroll) {
     reportDay = i; reportLeg = j == null ? null : j;
+    mountReport();
     setActiveDay(i, scroll === 'lane');
     update();
     const host = byId('ctl-report');
-    if (host && scroll !== false) {
+    if (host && !host.hidden && scroll !== false) {
       const rc = host.getBoundingClientRect();
-      if (rc.top > window.innerHeight - 120 || rc.top < 0) host.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      if (rc.top < 0 || rc.top > window.innerHeight - 160) host.scrollIntoView({ behavior: 'smooth', block: rc.top < 0 ? 'start' : 'nearest' });
     }
   }
+  function closeReport() {
+    reportDay = null; reportLeg = null;
+    mountReport();
+    update();
+  }
   function openDayCard(i, j) {
+    if (reportDay === i) closeReport();
     if (state.days[i].collapsed) setCollapsed(i, false);
     const target = byId(j != null ? `d${i}-l${j}-on` : `day-${i}`);
     if (!target) return;
     setActiveDay(i, false);
     (target.closest('.legs-wrap') || target).scrollIntoView({ behavior: 'smooth', block: j != null ? 'center' : 'start' });
     if (j != null) target.focus({ preventScroll: true });
+  }
+  // keep the panel's index right when a day before it is deleted
+  function reportOnDelete(i) {
+    if (reportDay == null) return;
+    if (reportDay === i) { reportDay = null; reportLeg = null; } else if (reportDay > i) reportDay--;
   }
 
   /* ---------- overview strip: the whole chain, with the visible part marked ---------- */
@@ -1068,7 +1099,7 @@
           day.legs.splice(j + 1, 0, leg('PAX', l.to || '', j + 1 < n ? day.legs[j + 1].from : '', '', hm(t.on + state.est.turnaround + 60)));
         }) },
       ...(j > 0 ? [{ label: 'Reset turnaround', hint: dur(state.est.turnaround), disabled: !l.turn && !l.off, run: () => change(() => { l.turn = ''; l.off = ''; }) }] : []),
-      { label: 'Show day report', run: () => openReport(i, j) },
+      { label: 'Open this day here', run: () => openReport(i, j) },
       { label: 'Open in day card', run: () => openDayCard(i, j) },
       { sep: true },
       { label: 'Delete leg', danger: true, disabled: n < 2, hint: n < 2 ? 'only leg' : '', run: () => change(() => { day.legs.splice(j, 1); }) }
@@ -1079,7 +1110,7 @@
     const day = state.days[i];
     const items = [
       { head: `Day ${i + 1} <span>${esc(day.date || '')}</span>` },
-      { label: 'Show day report', run: () => openReport(i, null) },
+      { label: 'Open this day here', run: () => openReport(i, null) },
       { label: 'Zoom to this day', run: () => zoomToDay(i) },
       { label: day.collapsed ? 'Show day report' : 'Minimise day report', run: () => setCollapsed(i, !day.collapsed) },
       { sep: true },
@@ -1090,7 +1121,7 @@
       { sep: true },
       { label: 'Add a leg', run: () => { pushHistory(); const res = lastResults[i]; const lastOn = res.legTimes[res.legTimes.length - 1].on; const prev = day.legs[day.legs.length - 1]; day.legs.push(leg('PAX', prev ? prev.to : '', '', '', hm(lastOn + state.est.turnaround + 60))); save(); renderChain(); } },
       { sep: true },
-      { label: 'Delete day', danger: true, disabled: state.days.length < 2, run: () => { pushHistory(); state.days.splice(i, 1); tlFitPending = true; save(); renderChain(); } }
+      { label: 'Delete day', danger: true, disabled: state.days.length < 2, run: () => { pushHistory(); reportOnDelete(i); state.days.splice(i, 1); tlFitPending = true; save(); renderChain(); } }
     ];
     openMenu(x, y, items);
   }
@@ -1099,8 +1130,27 @@
     const sc = byId('ctl-scroll');
     if (!sc) return;
     // working in a day card highlights its lane
-    byId('chain').addEventListener('focusin', e => { const d = e.target.closest('.day'); if (d) setActiveDay(+d.id.split('-')[1], true); });
-    byId('chain').addEventListener('pointerover', e => { const d = e.target.closest('.day'); if (d && !drag) setActiveDay(+d.id.split('-')[1], false); });
+    ['chain', 'ctl-report'].forEach(id => {
+      const box = byId(id);
+      if (!box) return;
+      box.addEventListener('focusin', e => { const d = e.target.closest('.day'); if (d) setActiveDay(+d.id.split('-')[1], id === 'chain'); });
+      box.addEventListener('pointerover', e => { const d = e.target.closest('.day'); if (d && !drag) setActiveDay(+d.id.split('-')[1], false); });
+    });
+    // the chain table: hovering a row highlights the day everywhere, clicking opens it in the timeline
+    const table = byId('summary-table');
+    if (table) {
+      table.addEventListener('pointerover', e => { const tr = e.target.closest('tr[data-row]'); if (tr && !drag) setActiveDay(+tr.dataset.row, false); });
+      table.addEventListener('click', e => {
+        const tr = e.target.closest('tr[data-row]');
+        if (!tr || e.target.closest('input, select, button, a')) return;
+        openReport(+tr.dataset.row, null, false);
+        const host = byId('ctl-report');
+        if (host && !host.hidden) host.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    }
+    // keep room for the panel as its height changes
+    const rpHost = byId('ctl-report');
+    if (rpHost && 'ResizeObserver' in window) new ResizeObserver(() => sizeReportGap()).observe(rpHost);
 
     let pending = null;      // a leg bar or day tab pressed, not yet dragged
     let pan = null;          // panning the timeline by dragging empty space
@@ -1351,7 +1401,7 @@
       if (!legBtn) return;
       const i = +legBtn.dataset.day, j = +legBtn.dataset.gotoLeg;
       // a second click on the selected flight closes the report
-      if (reportDay === i && reportLeg === j) { reportDay = null; reportLeg = null; update(); return; }
+      if (reportDay === i && reportLeg === j) { closeReport(); return; }
       openReport(i, j);
     }, true);
 
@@ -1540,6 +1590,7 @@
         : sp.ci2Auto ? 'est.' : `report ${dur(sp.report)}`);
       day.legs.forEach((l, j) => {
         const lh = byId(`lh-${i}-${j}`);
+        if (lh) lh.classList.toggle('is-sel', reportDay === i && reportLeg === j);
         if (lh) lh.dataset.split = sp && sp.gap != null && j === sp.k + 1 ? (r.splitValid ? `${r.breakType} ${dur(sp.gap)}` : `Break ${dur(sp.gap)} ✕`) : '';
         if (lh) lh.classList.toggle('split-bad', !!(sp && j === sp.k + 1 && !r.splitValid));
       });
@@ -1563,7 +1614,8 @@
       if (lastLeg) syncVal(byId(`d${i}-l${lastJ}-on`), lastLeg.on);
     });
 
-    renderReport();
+    renderReportBar();
+    document.querySelectorAll('#summary-table tr[data-row]').forEach(tr => tr.classList.toggle('is-open', +tr.dataset.row === reportDay));
     const done = results.filter(r => r.complete);
     const worst = done.reduce((w, r) => SEVERITY(r.status) > SEVERITY(w) ? r.status : w, done.length ? 'OK' : null);
     const dates = state.days.map(d => d.date).filter(Boolean).sort();
@@ -1728,6 +1780,7 @@
       if (last) last.nextCi = '';
       tlFitPending = true;
     } else if (act === 'del-day') {
+      reportOnDelete(i);
       state.days.splice(i, 1);
       tlFitPending = true;
       if (activeDay != null && activeDay >= state.days.length) activeDay = null;
@@ -1757,13 +1810,15 @@
       openReport(Math.max(0, Math.min(state.days.length - 1, reportDay + (act === 'rp-next' ? 1 : -1))), null, 'lane');
       return;
     } else if (act === 'rp-close') {
-      reportDay = null; reportLeg = null; update();
+      closeReport();
       return;
-    } else if (act === 'rp-card') {
-      openDayCard(i, reportLeg);
+    } else if (act === 'rp-list') {
+      const d = reportDay;
+      if (d != null) openDayCard(d, null);
       return;
-    } else if (act === 'rp-leg') {
-      reportLeg = +btn.dataset.leg; update();
+    } else if (act === 'rp-show') {
+      const host = byId('ctl-report');
+      if (host && !host.hidden) host.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     } else if (act === 'ci2-reset') {
       state.days[i].ci2 = '';

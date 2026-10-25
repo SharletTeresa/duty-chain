@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261025">
+<link rel="stylesheet" href="styles.css?v=20261025b">
 <script>try { var t = localStorage.getItem('dutychain.theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
@@ -29,7 +29,7 @@
   <section class="chain-tl" data-dayviz="lanes" aria-labelledby="ctl-title">
     <div class="ctl-head">
       <h2 id="ctl-title">Chain timeline</h2>
-      <p>Drag the round knob for check-in, either end of a leg for off-/on-block, a leg bar to move the whole leg, or a day's tab to move the whole duty. Click a flight to see that day's report. UTC.</p>
+      <p>Drag the round knob for check-in, either end of a leg for off-/on-block, a leg bar to move the whole leg, or a day's tab to move the whole duty. Click a flight to open that day's card right under it. UTC.</p>
       <button type="button" class="btn ghost ctl-add" data-act="tl-add-day" id="btn-tl-add-day">+ Add day</button>
       <div class="ctl-zoom" role="group" aria-label="Zoom">
         <button type="button" class="icon-btn" data-act="tl-zoom-out" id="btn-zoom-out" aria-label="Zoom out">−</button>
@@ -57,9 +57,14 @@
       </span>
     </div>
     <p class="ctl-tips"><b>Tips</b> Hold <kbd>Shift</kbd> for 1-minute steps · hold <kbd>Alt</kbd> to ignore the magnet · double-click a handle to type a time · <kbd>Ctrl</kbd> + scroll to zoom · drag empty space to pan · right-click a leg or day tab for more · double-click a day tab to zoom to it · hover a leg and click × to delete it</p>
-    <div class="ctl-scroll" id="ctl-scroll"><div id="ctl-canvas"></div></div>
+    <div class="ctl-stage">
+      <div class="ctl-scroll" id="ctl-scroll"><div id="ctl-canvas"></div></div>
+      <section class="ctl-report" id="ctl-report" aria-label="Day card" hidden>
+        <div class="rp-bar" id="rp-bar"></div>
+        <div class="rp-card" id="rp-card"></div>
+      </section>
+    </div>
     <div class="ctl-overview" id="ctl-overview" title="Overview: click or drag to move the view" aria-hidden="true"></div>
-    <section class="ctl-report" id="ctl-report" aria-label="Day report" aria-live="polite" hidden></section>
     <div class="ctl-key" aria-hidden="true">
       <span><i class="k k-report"></i>Report</span><span><i class="k t-ferry"></i>Ferry</span><span><i class="k t-pax"></i>PAX</span>
       <span><i class="k t-lineage"></i>Lineage</span><span><i class="k t-positioning"></i>Positioning</span><span><i class="k k-turn"></i>Turnaround</span>
@@ -104,8 +109,8 @@
     <p>Times are UTC. Local times use the WOCL time zone. Limits come from the Reference Tables (OM-A 7.4 and 7.5, plus company policy). Check against the OM-A before you publish a change.</p>
   </footer>
 </div>
-<script src="airports.js?v=20261025"></script>
-<script src="rules.js?v=20261025"></script>
-<script src="app.js?v=20261025"></script>
+<script src="airports.js?v=20261025b"></script>
+<script src="rules.js?v=20261025b"></script>
+<script src="app.js?v=20261025b"></script>
 </body>
 </html>
