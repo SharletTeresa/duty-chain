@@ -763,3 +763,16 @@ kbd { font: 600 11px/1 var(--f-mono); padding: 2px 5px; border-radius: 4px; bord
 .ct-tab-split.bad { background: var(--bad); color: var(--surface); }
 .k-dp { width: 0; height: 12px; background: none; border-left: 2px dashed var(--t-lineage); border-radius: 0; }
 .k-break { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--t-lineage) 55%, transparent) 0 4px, transparent 4px 7px); }
+
+/* duty type dropdown in the timeline tab */
+.ct-type-sel {
+  appearance: none; -webkit-appearance: none; cursor: pointer; border: 1px solid color-mix(in srgb, var(--surface) 35%, transparent);
+  border-radius: 999px; padding: 3px 20px 3px 8px; font: 700 10px/1.2 var(--f-display); letter-spacing: .1em; text-transform: uppercase;
+  color: var(--surface); background: color-mix(in srgb, var(--surface) 14%, transparent)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23999' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 6px center / 8px;
+}
+.ct-type-sel:hover, .ct-type-sel:focus-visible { border-color: var(--surface); outline: none; }
+.ct-type-sel.dt-ext { background-color: color-mix(in srgb, var(--watch) 70%, transparent); border-color: transparent; }
+.ct-type-sel.dt-split { background-color: var(--t-lineage); border-color: transparent; color: var(--t-lineage-on); }
+.ct-type-sel option { color: var(--ink); background: var(--surface); text-transform: none; font: 500 14px var(--f-body); letter-spacing: 0; }
+.ct-tab-split { background: color-mix(in srgb, var(--t-lineage) 25%, transparent); color: var(--surface); }

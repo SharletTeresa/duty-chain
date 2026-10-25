@@ -578,7 +578,10 @@
         <div class="ct-tab" data-day="${i}" style="left:${X(r.ci)}px" title="${dragOpts.duty ? 'Drag the tab to move the whole duty' : ''}">
           <a class="ct-tab-day" href="#day-${i}">Day ${i + 1}</a>
           <span class="ct-tab-status ${statusTone(r.status)}" title="${esc(r.status)}"><small>Status</small><i></i><em>${esc(r.status)}</em></span>
-          ${r.split && r.split.gap != null ? `<span class="ct-tab-split${r.splitValid ? '' : ' bad'}" title="${r.splitValid ? `${esc(r.breakType)} duty: break ${dur(r.gap)}, Max DP ${dur(r.maxDp)}` : 'Break too short: calculated as a standard duty'}">${r.splitValid ? esc(r.breakType) : 'Split ✕'} <b>${dur(r.split.gap)}</b></span>` : ''}
+          <select class="ct-type-sel dt-${esc(day.dutyType || 'std')}" id="tdt-${i}" data-day="${i}" data-field="dutyType" aria-label="Day ${i + 1} duty type" title="Duty type">
+            ${opt('std', day.dutyType || 'std', 'Standard')}${opt('ext', day.dutyType, 'Extension')}${day.legs.length > 1 || day.dutyType === 'split' ? opt('split', day.dutyType, 'Split duty') : ''}
+          </select>
+          ${r.split && r.split.gap != null ? `<span class="ct-tab-split${r.splitValid ? '' : ' bad'}" title="${r.splitValid ? `${esc(r.breakType)} duty: break ${dur(r.gap)}, Max DP ${dur(r.maxDp)}` : 'Break too short: calculated as a standard duty'}">${r.splitValid ? esc(r.breakType) : 'Too short'} <b>${dur(r.split.gap)}</b></span>` : ''}
           ${lobChip}
           <label class="ct-tab-ci"${r.ciCustom ? ' title="Custom check-in. The departure stays where it is."' : r.ciLocked ? ` title="Locked to leg 1: off-block − ${dur(R.depOffset(day.legs[0].type))} (${esc(day.legs[0].type)}). Type an earlier time for a longer check-in."` : ''}>${r.ciLocked && !r.ciCustom ? '<svg class="lock-ico" viewBox="0 0 12 14" aria-hidden="true"><rect x="1.5" y="6" width="9" height="7" rx="1.5"/><path d="M3.5 6V4.2a2.5 2.5 0 0 1 5 0V6"/></svg>' : ''}<small>CI</small><input class="ct-ci-input${ciBad ? ' invalid' : ''}${r.ciAuto && !r.ciLocked ? ' est' : ''}${r.ciCustom ? ' custom' : ''}" id="tci-${i}" data-day="${i}" data-field="ci" value="${esc(ciShown(day, r))}" placeholder="${hm(r.ci)}" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Day ${i + 1} check-in UTC"></label>
         </div>`;
@@ -983,6 +986,13 @@
       { sep: true },
       ...R.DEP_TYPES.map(tp => ({ label: tp, icon: `mi-dot ${TYPE_CLASS(tp)}`, on: l.type === tp, run: () => change(() => { l.type = tp; }) })),
       { sep: true },
+      ...(j < n - 1 ? [{
+        label: day.dutyType === 'split' && +day.breakAfter === j ? 'Split break is after this leg' : 'Split duty: break after this leg',
+        on: day.dutyType === 'split' && +day.breakAfter === j,
+        run: () => change(() => { day.dutyType = 'split'; day.ext = false; day.breakAfter = j; day.ci2 = ''; })
+      }] : []),
+      ...(day.dutyType === 'split' ? [{ label: 'Back to standard duty', run: () => change(() => { day.dutyType = 'std'; day.ci2 = ''; }) }] : []),
+      { sep: true },
       { label: 'Insert leg after', run: () => change(() => {
           day.legs.splice(j + 1, 0, leg('PAX', l.to || '', j + 1 < n ? day.legs[j + 1].from : '', '', hm(t.on + state.est.turnaround + 60)));
         }) },
@@ -1057,7 +1067,7 @@
         pending = { kind, i, j, id: h.id, abs0: currentAbs(kind, i, j), sx: e.clientX };
         return;
       }
-      if (e.target.closest('input, a, .ct-add-leg, .ct-leg-del')) return;
+      if (e.target.closest('input, select, a, .ct-add-leg, .ct-leg-del')) return;
       const legBtn = e.target.closest('[data-goto-leg]');
       if (legBtn && dragOpts.leg) {
         const i = +legBtn.dataset.day, j = +legBtn.dataset.gotoLeg;
@@ -1215,7 +1225,7 @@
       const h = e.target.closest('[data-drag]');
       if (h) { e.preventDefault(); openEditor(h); return; }
       const tab = e.target.closest('.ct-tab');
-      if (tab && !e.target.closest('input, a')) { e.preventDefault(); zoomToDay(+tab.dataset.day); }
+      if (tab && !e.target.closest('input, select, a')) { e.preventDefault(); zoomToDay(+tab.dataset.day); }
     });
     sc.addEventListener('contextmenu', e => {
       const legBtn = e.target.closest('[data-goto-leg]');

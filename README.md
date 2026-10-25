@@ -66,6 +66,8 @@ or use the VS Code "Live Server" extension.
   and the day is calculated as a standard duty until the gap is long enough.
   - 2nd check-in "Locked": leg off-block − report time (typing an earlier time makes it custom);
     "Typed": its own time, like the Excel (the departure stays put). The switch applies to all days.
+  - On the timeline: each day tab has a Duty type dropdown (Standard / Extension / Split duty), and
+    right-clicking a leg offers "Split duty: break after this leg".
   - Timeline: purple dotted break with its own check-in knob, Max FDP line moved later by the break,
     purple Max DP line, and a Split/Break chip in the day tab. Latest on-block also respects Max DP.
 - Each day card is one row of the Duty sheet. Legs are columns, read left to right.
