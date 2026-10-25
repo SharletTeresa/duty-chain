@@ -553,15 +553,18 @@
   // Each is { t } (absolute minutes), { none: true } when even the earliest on-block fails,
   // or { t, open: true } when there is no limit within 24 h. rest is null when there is no next check-in.
   function latestOnBlocks(days, i, est) {
-    const base = computeChain(days, est)[i];
+    // day i only depends on itself and the next check-in, so only those two are worked out
+    const pair = days.slice(i, i + 2);
+    const base = computeChain(pair, est)[0];
     if (!base || !base.complete) return null;
     const lastJ = days[i].legs.length - 1;
     const off = base.legTimes[lastJ].off;
     const hmS = t => { const m = mod(Math.round(t)); return String(Math.floor(m / H)).padStart(2, '0') + ':' + String(m % H).padStart(2, '0'); };
+    const d0 = pair[0];
     const evalAt = T => {
-      const clone = JSON.parse(JSON.stringify(days.slice(0, i + 2)));
-      clone[i].legs[lastJ].on = hmS(T);
-      return computeChain(clone, est)[i];
+      const legs = d0.legs.slice();
+      legs[lastJ] = Object.assign({}, legs[lastJ], { on: hmS(T) });
+      return computeChain([Object.assign({}, d0, { legs })].concat(pair.slice(1)), est)[0];
     };
     const search = test => {
       let lo = off + 1, hi = off + DAY - 1;

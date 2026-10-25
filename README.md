@@ -55,6 +55,14 @@ or use the VS Code "Live Server" extension.
     Magnetic snap also pulls the last on-block onto them.
   - The timeline and day cards are linked: hovering or working in one highlights the other, and
     clicking a leg jumps to it in its day card.
+- Click a flight on the timeline: that day's full report opens under the timeline (legs, Maximum FDP,
+  Split duty, Minimum rest, Check, Latest on-block), updating live while you drag. ‹ › step through the
+  days, "Open day card" jumps to the card, × (or clicking the same flight again) closes it.
+- Speed: page outputs are looked up once and cached, latest on-block only re-works the day and the next
+  check-in (and only the dragged day while dragging), the overview redraws once per frame, and day cards
+  off screen are skipped by the browser (content-visibility).
+- index.html loads styles.css / *.js with ?v=YYYYMMDD. Change it with every update so browsers fetch
+  the new files instead of a saved copy.
 - Night mode: the button top right cycles Auto (follows the computer) → Night → Day. The choice is
   remembered in the browser.
 - Duty type (column I): Standard, Extension or Split duty (never both extension and split).
