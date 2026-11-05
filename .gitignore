@@ -2,3 +2,5 @@
 Thumbs.db
 .vscode/
 *.xlsx
+node_modules/
+.wrangler/

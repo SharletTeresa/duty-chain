@@ -44,7 +44,7 @@
     Dep_Lineage: 1 * H + 30,
     Dep_Positioning: 1 * H,       // no CP rest
     Watch_Threshold: 1 * H,       // status colouring
-    Default_TZ: 'CEST',
+    Default_TZ: 'AUTO',           // CET in winter, CEST in summer, from each duty's date
     CheckOut: 15,                 // on-block to end of duty
     TZR_HoursPerZone: 8,
     WOCL_StartFactor: 1,
@@ -105,6 +105,19 @@
   }
 
   /* ---------- VJ_ functions ---------- */
+
+  // Central European summer time: last Sunday of March 01:00 UTC to last Sunday of October 01:00 UTC
+  function lastSunday(year, month) {          // month 1-12, result in minutes (UTC midnight)
+    const d = new Date(Date.UTC(year, month, 0));
+    d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+    return d.getTime() / 60000;
+  }
+  function isCEST(abs) {
+    const y = new Date(abs * 60000).getUTCFullYear();
+    return abs >= lastSunday(y, 3) + H && abs < lastSunday(y, 10) + H;
+  }
+  // 'AUTO' → CET or CEST for that moment; any other zone is used as it is
+  const resolveZone = (zone, abs) => (!zone || zone === 'AUTO') ? (isCEST(abs) ? 'CEST' : 'CET') : zone;
 
   // VJ_UTCOffset
   function utcOffset(zone) {
@@ -264,6 +277,21 @@
     return airportIndex().get(c) || null;
   }
 
+  // Airports whose ICAO code starts with `prefix` (alphabetical), for suggestions while typing
+  let ICAO_LIST = null;
+  function searchIcao(prefix, n) {
+    const q = String(prefix || '').trim().toUpperCase();
+    if (!q) return [];
+    if (!ICAO_LIST) {
+      ICAO_LIST = [...new Set(airportIndex().values())].filter(a => /^[A-Z0-9]{4}$/.test(a.icao)).sort((a, b) => a.icao < b.icao ? -1 : a.icao > b.icao ? 1 : 0);
+    }
+    let lo = 0, hi = ICAO_LIST.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (ICAO_LIST[mid].icao < q) lo = mid + 1; else hi = mid; }
+    const out = [];
+    for (let k = lo; k < ICAO_LIST.length && out.length < (n || 8) && ICAO_LIST[k].icao.startsWith(q); k++) out.push(ICAO_LIST[k]);
+    return out;
+  }
+
   // Great-circle distance in nautical miles
   function distanceNm(a, b) {
     const rad = Math.PI / 180, Rnm = 3440.065;
@@ -403,7 +431,7 @@
       if (Number.isInteger(n) && n > 0) {
         r.sectors = n;
         r.sectorsManual = true;
-        if (n !== legs.length) r.warnings.push(`Sectors set to ${n} in the chain table (${legs.length} ${legs.length === 1 ? 'leg' : 'legs'} entered).`);
+        if (n !== legs.length) r.warnings.push(`Sectors set to ${n} (${legs.length} ${legs.length === 1 ? 'leg' : 'legs'} entered): the sector deduction uses ${n}. Clear Sectors to count the legs again.`);
       } else {
         r.errors.push('Sectors must be a whole number.');
       }
@@ -425,7 +453,8 @@
       if (legs.length) r.warnings.push('Time zones crossed assumed less than 4: enter both airport codes to check it.');
     }
     r.tzr = tzrCheck(r.tzCrossed);
-    r.woclTz = day.woclTz || REF.Default_TZ;
+    r.woclTzAuto = !day.woclTz || day.woclTz === 'AUTO';
+    r.woclTz = resolveZone(day.woclTz || REF.Default_TZ, r.ci != null ? r.ci : r.dateAbs + 12 * H);
     r.hb = !!day.hb;
     r.ext = (day.dutyType || (day.ext ? 'ext' : 'std')) === 'ext';
     r.maxTz = day.maxTz === '' || day.maxTz == null ? '' : Number(day.maxTz);
@@ -597,9 +626,9 @@
   }
 
   root.DutyRules = Object.freeze({
-    REF, TZ_ZONES, DEP_TYPES, TZ_OPTIONS, DAY,
+    REF, TZ_ZONES, DEP_TYPES, TZ_OPTIONS, DAY, isCEST, resolveZone,
     ESTIMATE, parseHM, dateToAbs, mod, fmtDur,
-    airport, distanceNm, estimateBlock, tzDifference, tzOption,
+    airport, searchIcao, distanceNm, estimateBlock, tzDifference, tzOption,
     utcOffset, toLocal, clockDiff, woclOverlap, woclDed, sectorDed, maxFdp,
     tzrCheck, restFloor, restNeed, cpEligible, cpr, depOffset, status, LOCKED_TYPES, isLockedType, breakType, maxDp,
     computeDuty, computeChain, latestOnBlocks

@@ -12,6 +12,9 @@ Excel "Duty" sheet (Duty_Neu) and gives the same results for the same inputs.
 | `airports.js` | ~17,000 airports (ICAO/IATA, position, winter UTC offset), from github.com/mwgg/Airports (MIT) |
 | `rules.js` | All duty/rest rules and limits (`REF` = Reference Tables), leg estimates. No UI code. |
 | `app.js` | Chain state, rendering, inputs, extra-column checkboxes |
+| `worker.js` | Runs on Cloudflare: serves the site and `/api/read-schedule` (reads screenshots with Workers AI) |
+| `wrangler.jsonc` | Cloudflare settings: Worker name, the website files, the AI binding |
+| `.assetsignore` | Files that are not published as part of the website (worker.js, README, …) |
 
 No build step and no dependencies. Open `index.html` in a browser to run it locally,
 or use the VS Code "Live Server" extension.
@@ -67,6 +70,23 @@ or use the VS Code "Live Server" extension.
   off screen are skipped by the browser (content-visibility).
 - index.html loads styles.css / *.js with ?v=YYYYMMDD. Change it with every update so browsers fetch
   the new files instead of a saved copy.
+- Times switch (top of the page): UTC · Homebase (each day's WOCL TZ) · Local (off-blocks in the
+  departure airport's time, on-blocks and rest in the arrival airport's, with summer time from the
+  airport's time zone). Typed times are always UTC; in Homebase/Local a small blue "= 07:30 CET" under
+  each typed time shows the converted time, and the timeline tab shows the local check-in.
+- ICAO suggestions: typing in From / To lists matching ICAO codes with city and airport name;
+  ↑ ↓ and Enter (or a click) pick one, and the cursor moves on to the next box.
+- Paste a screenshot into a day: click anywhere in a day (its card, its rows in the chain table, or
+  its lane in the timeline) and press Ctrl+V, or use that day's "Paste screenshot" button. Cloudflare
+  Workers AI reads it on the website and the flights replace that day's legs straight away (times are
+  read as UTC), with a short notice and Undo. A schedule with several dates fills the day with the first
+  date and adds new days after it for the others. "Read schedule" at the top also takes dropped files
+  and pasted text (one flight per line: two airport codes and two times, optional date and type).
+- The chain table is at the top of the page; each day's legs are listed under its row (type, from, to,
+  off, on) and can be edited there, added or removed. ▸ shows or hides a day's legs.
+- WOCL TZ "Auto" (the default) uses CET in winter and CEST in summer from each duty's date
+  (EU switch: last Sunday of March / October, 01:00 UTC). Any fixed zone can still be picked per day.
+- Drag settings and the tips are folded behind "⚙ Drag settings" and "?" (or press ?).
 - Night mode: the button top right cycles Auto (follows the computer) → Night → Day. The choice is
   remembered in the browser.
 - Duty type (column I): Standard, Extension or Split duty (never both extension and split).
@@ -109,7 +129,8 @@ or use the VS Code "Live Server" extension.
   departure and the last arrival airport, shown in the Check group. 4 h or more gives TZR.
 - Scheduled check-in (AD) is an input on every day and is the same value as the next
   day's check-in. Departure type (AA) comes from the next day's leg 1.
-- In the chain table, Check-in, On block and Sectors can be typed directly. On block sets the
+- In the chain table, Check-in, On block, Sectors and Duty type (Standard / Extension / Split duty) can be set directly.
+  Sectors is also in each day card (blank = number of legs); a typed number shows as an amber "N sect" chip in the timeline tab. On block sets the
   last leg's on-block; Sectors overrides the leg count for the sector deduction (blank = legs).
 - Real dates are used, so rest across midnight and multi-day gaps is exact.
 - The "Extra columns" checkboxes (bottom of each day, shared by all days) show the optional columns
@@ -123,9 +144,15 @@ or use the VS Code "Live Server" extension.
 - Rest buffer uses real dates instead of the ±12 h clock rule, except for the last day's
   manually typed next check-in, which still uses the ±12 h rule.
 
-## Deploy (GitHub + Cloudflare Pages)
+## Deploy (GitHub + Cloudflare Workers)
 
-1. Put all the files from this folder in the root of a GitHub repository and push.
-2. In Cloudflare: Workers & Pages → Create → Pages → Connect to Git → pick the repo.
-3. Framework preset: None. Build command: empty. Build output directory: `/`.
-4. Every push to the main branch redeploys the site.
+The site runs as the Cloudflare Worker `duty-chain`, connected to the GitHub repo.
+
+1. Every push to `main` deploys automatically. Cloudflare reads `wrangler.jsonc`: the website files are
+   this folder, `/api/*` goes to `worker.js`, and `AI` is the Workers AI binding.
+2. The name in `wrangler.jsonc` must stay `duty-chain` (the Worker's name in Cloudflare).
+3. Workers AI is included in the free plan (a daily allowance); reading one screenshot uses a small part
+   of it. Usage: Cloudflare dashboard → AI → Workers AI.
+4. If reading fails, open the Worker → Observability (logs): each read logs the model used or the error.
+5. `index.html` loads the files with `?v=YYYYMMDD`; change it with every update so browsers load the
+   new files.

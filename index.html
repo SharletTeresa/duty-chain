@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261025b">
+<link rel="stylesheet" href="styles.css?v=20261105b">
 <script>try { var t = localStorage.getItem('dutychain.theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
@@ -20,16 +20,34 @@
       <p class="chain-summary" id="chain-summary"></p>
     </div>
     <div class="top-actions">
+      <span class="seg tz-seg" role="group" aria-label="Show times in">
+        <span>Times</span><button type="button" data-viewtz="utc" id="tz-utc" title="All times in UTC">UTC</button><button type="button" data-viewtz="home" id="tz-home" title="Each day in its homebase time (the day's WOCL TZ)">Homebase</button><button type="button" data-viewtz="local" id="tz-local" title="Off-blocks in the departure airport's local time, on-blocks and rest in the arrival airport's, with summer time">Local</button>
+      </span>
+      <button type="button" class="btn ghost" data-act="read-open" id="btn-read" title="Read legs from a screenshot or pasted text">Read schedule</button>
       <button type="button" class="btn" data-act="add-day" id="btn-add-day-top">Add duty day</button>
       <button type="button" class="btn ghost" data-act="clear" id="btn-clear">New chain</button>
       <button type="button" class="btn ghost theme-btn" id="btn-theme" title="Switch between automatic, night and day mode"><span aria-hidden="true" id="theme-ico">◐</span> <span id="theme-label">Auto</span></button>
     </div>
   </header>
 
+  <section class="summary" aria-labelledby="summary-title">
+    <div class="summary-head">
+      <h2 id="summary-title">Chain table</h2>
+      <p>One row per duty, in the Duty sheet's column order, with each day's legs underneath. Everything here can be edited and stays in step with the timeline and the day cards. Click a day's row to open it in the timeline.</p>
+    </div>
+    <div class="scroll"><table id="summary-table" class="sheet"></table></div>
+  </section>
+
   <section class="chain-tl" data-dayviz="lanes" aria-labelledby="ctl-title">
     <div class="ctl-head">
       <h2 id="ctl-title">Chain timeline</h2>
-      <p>Drag the round knob for check-in, either end of a leg for off-/on-block, a leg bar to move the whole leg, or a day's tab to move the whole duty. Click a flight to open that day's card right under it. UTC.</p>
+      <p>Drag knobs and flights to change times · click a flight to open its day right here.</p>
+      <span class="ctl-undo">
+        <button type="button" class="icon-btn" id="btn-undo" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)">↶</button>
+        <button type="button" class="icon-btn" id="btn-redo" aria-label="Redo (Ctrl+Shift+Z)" title="Redo (Ctrl+Shift+Z)">↷</button>
+      </span>
+      <button type="button" class="btn ghost fold-btn" id="btn-drag-settings" aria-expanded="false" aria-controls="ctl-tools" title="Drag settings"><span aria-hidden="true">⚙</span> Drag settings</button>
+      <button type="button" class="icon-btn help-btn" id="btn-help" aria-expanded="false" aria-controls="ctl-tips" title="Tips and shortcuts (?)">?</button>
       <button type="button" class="btn ghost ctl-add" data-act="tl-add-day" id="btn-tl-add-day">+ Add day</button>
       <div class="ctl-zoom" role="group" aria-label="Zoom">
         <button type="button" class="icon-btn" data-act="tl-zoom-out" id="btn-zoom-out" aria-label="Zoom out">−</button>
@@ -37,7 +55,7 @@
         <button type="button" class="btn ghost fit-btn" data-act="tl-fit" id="btn-fit" title="Show the whole chain">Fit</button>
       </div>
     </div>
-    <div class="ctl-tools" role="group" aria-label="Dragging options">
+    <div class="ctl-tools" id="ctl-tools" role="group" aria-label="Dragging options" hidden>
       <span class="ctl-tools-label">Dragging</span>
       <label class="tog"><input type="checkbox" id="opt-leg" data-dragopt="leg"><span>Move whole leg</span></label>
       <label class="tog"><input type="checkbox" id="opt-duty" data-dragopt="duty"><span>Move whole duty</span></label>
@@ -51,12 +69,20 @@
         <button type="button" data-step="1" id="step-1">1</button><button type="button" data-step="5" id="step-5">5</button><button type="button" data-step="15" id="step-15">15</button>
         <span>min</span>
       </span>
-      <span class="ctl-undo">
-        <button type="button" class="icon-btn" id="btn-undo" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)">↶</button>
-        <button type="button" class="icon-btn" id="btn-redo" aria-label="Redo (Ctrl+Shift+Z)" title="Redo (Ctrl+Shift+Z)">↷</button>
-      </span>
     </div>
-    <p class="ctl-tips"><b>Tips</b> Hold <kbd>Shift</kbd> for 1-minute steps · hold <kbd>Alt</kbd> to ignore the magnet · double-click a handle to type a time · <kbd>Ctrl</kbd> + scroll to zoom · drag empty space to pan · right-click a leg or day tab for more · double-click a day tab to zoom to it · hover a leg and click × to delete it</p>
+    <div class="ctl-tips" id="ctl-tips" hidden>
+      <b>Tips &amp; shortcuts</b>
+      <ul>
+        <li>Click a flight: open its day under the lane · click it again to close</li>
+        <li>Drag the round knob = check-in · either end of a flight = off-/on-block · the bar = whole leg · the day tab = whole duty</li>
+        <li><kbd>Shift</kbd> while dragging = 1-minute steps · <kbd>Alt</kbd> = ignore the magnet</li>
+        <li>Double-click a knob or flight end to type a time · arrow keys nudge a focused knob</li>
+        <li><kbd>Ctrl</kbd> + scroll = zoom · drag empty space = pan (slide sideways) · double-click a day tab = zoom to it</li>
+        <li>Right-click a flight or day tab for more · hover a flight and click × to delete it</li>
+        <li><kbd>Ctrl</kbd>+<kbd>V</kbd> a screenshot anywhere outside a text box to read a schedule · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo</li>
+        <li><kbd>?</kbd> shows or hides these tips</li>
+      </ul>
+    </div>
     <div class="ctl-stage">
       <div class="ctl-scroll" id="ctl-scroll"><div id="ctl-canvas"></div></div>
       <section class="ctl-report" id="ctl-report" aria-label="Day card" hidden>
@@ -97,20 +123,13 @@
   </div>
   <main id="chain" class="chain" aria-live="polite"></main>
 
-  <section class="summary" aria-labelledby="summary-title">
-    <div class="summary-head">
-      <h2 id="summary-title">Chain table</h2>
-      <p>One row per duty, in the same column order as the Duty sheet.</p>
-    </div>
-    <div class="scroll"><table id="summary-table" class="sheet"></table></div>
-  </section>
 
   <footer class="foot">
     <p>Times are UTC. Local times use the WOCL time zone. Limits come from the Reference Tables (OM-A 7.4 and 7.5, plus company policy). Check against the OM-A before you publish a change.</p>
   </footer>
 </div>
-<script src="airports.js?v=20261025b"></script>
-<script src="rules.js?v=20261025b"></script>
-<script src="app.js?v=20261025b"></script>
+<script src="airports.js?v=20261105b"></script>
+<script src="rules.js?v=20261105b"></script>
+<script src="app.js?v=20261105b"></script>
 </body>
 </html>

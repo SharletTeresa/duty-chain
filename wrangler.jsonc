@@ -1,0 +1,13 @@
+// Cloudflare settings for the website. Cloudflare reads this file on every deploy.
+{
+  "name": "duty-chain",                 // must stay the same as the Worker's name in Cloudflare
+  "main": "worker.js",                  // the small backend (schedule reader)
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "directory": ".",                   // the website files are in this folder
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]      // only /api/... goes to worker.js; everything else is served directly
+  },
+  "ai": { "binding": "AI" },            // Workers AI, used to read schedule screenshots
+  "observability": { "enabled": true }  // logs in Cloudflare → the Worker → Observability
+}
