@@ -27,8 +27,9 @@ locally, or use the VS Code "Live Server" extension.
   "+" at the end of a lane adds a blank leg, or legs read from a screenshot or text.
 - **Day reports**: all inputs per duty, with FDP and Rest meters.
 - **Violations** (right side): every limit broken in the chain, plus a Watch list. Click to open the day.
-- **Screenshots**: "Read schedule" at the top, Ctrl+V into a day, into one leg (its dropdown), or after
-  the last leg (the "+" menu). Times are read as UTC.
+- **Screenshots**: Ctrl+V works anywhere on the page: into a flight with its dropdown open, after the
+  last leg with the "+" menu open, otherwise into the day you are in. "Read schedule" at the top also
+  takes files and text. Times are read as UTC.
 
 Typed times are always UTC; the UTC / Local switch only changes what is shown. A time earlier than the
 one before it is read as the next day (flagged when a turnaround comes out over 12 hours).

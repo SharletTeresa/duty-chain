@@ -2770,18 +2770,7 @@
   }
 
   // "Paste screenshot" button: read the clipboard if the browser allows it, otherwise open the reader for that day
-  async function readForDay(i) {
-    if (navigator.clipboard && navigator.clipboard.read) {
-      try {
-        const items = await navigator.clipboard.read();
-        for (const it of items) {
-          const type = it.types.find(t => t.startsWith('image/'));
-          if (type) { readImageInto(await it.getType(type), String(i)); return; }
-        }
-      } catch (e) { /* no permission or nothing to read: use the reader */ }
-    }
-    openReader(i);
-  }
+  async function readForDay(i) { return readInto(String(i)); }
   // the same for one leg (`leg:i:j`, the flight read replaces it) or the end of a day (`add:i`)
   const readForLeg = (i, j) => readInto(`leg:${i}:${j}`);
   async function readInto(target) {
@@ -2792,10 +2781,11 @@
           const type = it.types.find(t => t.startsWith('image/'));
           if (type) { readImageInto(await it.getType(type), target); return; }
         }
-      } catch (e) { /* no permission or nothing to read: use the reader */ }
+      } catch (e) { /* no permission, or the browser cannot read pictures from the clipboard */ }
     }
-    openReader(target);
+    armPaste(target);   // wait for Ctrl+V (always works); the toast also offers the reader
   }
+
 
   function readerTargets(sel) {
     const lm = /^leg:(\d+):(\d+)$/.exec(String(sel));
@@ -2870,12 +2860,75 @@
   }
 
   // Ctrl+V a screenshot: it goes straight into the day you are working in
+  /* ---------- pasting screenshots anywhere ----------
+     Browsers only send a paste reliably to a text box. So when Ctrl+V is pressed outside one, the focus
+     first jumps into a hidden paste box; the paste then always arrives, and goes to the target that was
+     chosen at that moment (open flight dropdown, open "+" menu, a waiting "Ctrl+V now", or the day you are in). */
+  const catcher = document.createElement('textarea');
+  catcher.className = 'paste-catcher';
+  catcher.setAttribute('aria-hidden', 'true');
+  catcher.tabIndex = -1;
+  document.body.appendChild(catcher);
+  let catcherTarget = null;   // where a paste into the hidden box goes
+  let armed = null;           // { target, until }: a menu item is waiting for Ctrl+V
+
+  const isTyping = el => !!el && el !== catcher && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+  const currentPasteTarget = el => {
+    if (menuLeg) return `leg:${menuLeg.i}:${menuLeg.j}`;
+    if (menuAdd != null) return `add:${menuAdd}`;
+    if (armed && armed.until > Date.now()) return armed.target;
+    return pasteTarget(el);
+  };
+  function catchNextPaste(target) {
+    catcherTarget = target;
+    catcher.value = '';
+    catcher.focus({ preventScroll: true });
+  }
+  // a menu item ("Read screenshot into this leg", "From a screenshot…", "Paste screenshot") waits for Ctrl+V
+  function armPaste(target) {
+    armed = { target, until: Date.now() + 120000 };
+    catchNextPaste(target);
+    toast(`Press Ctrl+V to paste the screenshot into ${dayName(target)}.`, { tone: 'busy', stay: true, action: 'Open the reader', run: () => { armed = null; openReader(target); } });
+  }
+
+  document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 'v') return;
+    if (reader.el || isTyping(document.activeElement)) return;   // a real text box takes the paste itself
+    catchNextPaste(currentPasteTarget(document.activeElement));
+  }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && armed) { armed = null; const t = byId('toast'); if (t) t.remove(); } });
+
+  // pictures on the clipboard, wherever the browser puts them (files or items)
+  function clipImages(cd) {
+    if (!cd) return [];
+    const files = [...(cd.files || [])].filter(f => f.type.startsWith('image/'));
+    if (files.length) return files;
+    return [...(cd.items || [])].filter(it => it.kind === 'file' && it.type.startsWith('image/')).map(it => it.getAsFile()).filter(Boolean);
+  }
+
   document.addEventListener('paste', e => {
-    const files = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => f.type.startsWith('image/'));
-    if (!files.length) return;
+    const viaCatcher = e.target === catcher;
+    const files = clipImages(e.clipboardData);
+    if (!files.length) {
+      if (!viaCatcher) return;   // ordinary text pasted into a field: leave it alone
+      // pasted text instead of a picture: read it as a schedule if it looks like one
+      e.preventDefault();
+      const text = e.clipboardData ? e.clipboardData.getData('text') : '';
+      const rows = parseScheduleText(text);
+      const target = catcherTarget || 'new';
+      catcher.blur(); catcherTarget = null; armed = null; closeMenu();
+      if (rows.length) {
+        const touched = applyRows(rows, target);
+        if (touched) toast(`${dayName(target)}: ${rows.length} ${rows.length === 1 ? 'flight' : 'flights'} added from the pasted text.`, { tone: 'ok', action: 'Undo', run: undo });
+      } else {
+        toast('There is no picture on the clipboard. Copy the screenshot first (Win+Shift+S, or Cmd+Ctrl+Shift+4 on a Mac), then press Ctrl+V.', { tone: 'watch', action: 'Open the reader', run: () => openReader(target), ms: 10000 });
+      }
+      return;
+    }
     e.preventDefault();
-    // with a flight's dropdown open, the screenshot goes into that leg
-    const target = reader.el ? byId('rd-target').value : menuLeg ? `leg:${menuLeg.i}:${menuLeg.j}` : menuAdd != null ? `add:${menuAdd}` : pasteTarget(e.target);
+    const target = reader.el ? byId('rd-target').value : viaCatcher && catcherTarget ? catcherTarget : currentPasteTarget(e.target);
+    if (viaCatcher) catcher.blur();
+    catcherTarget = null; armed = null;
     closeMenu();
     readImageInto(files[0], target);
   });
