@@ -1064,3 +1064,14 @@ button.ct-leg.is-menu { outline: 2px solid var(--accent); outline-offset: 2px; z
 /* time cursor: bubble at the bottom edge, so it never covers a day tab */
 .ct-cursor span { top: auto; bottom: 8px; }
 .ct-cursor span i { font-style: normal; opacity: .7; }
+
+/* report bar: click to change the check-in */
+button.ct-report { border: 0; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; overflow: visible; opacity: 1;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--muted) 60%, transparent) 0 3px, transparent 3px 6px); }
+button.ct-report:hover, button.ct-report:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.ct-report span { padding: 1px 4px; border-radius: 3px; background: var(--surface); color: var(--ink); font: 600 10px/1 var(--f-mono); white-space: nowrap; }
+.ct-editor-pre { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.ct-editor-pre > span { font-size: 11px; color: var(--muted); margin-right: 2px; }
+.ct-editor-pre button { padding: 3px 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 600 11px/1 var(--f-mono); cursor: pointer; }
+.ct-editor-pre button:hover { border-color: var(--accent); }
+.ct-editor-pre button.on { background: var(--accent); border-color: var(--accent); color: var(--surface); }
