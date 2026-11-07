@@ -749,7 +749,6 @@
       const lobChip = !Lt ? '' : Lt.none
         ? `<span class="ct-tab-lob bad" title="Even the earliest on-block breaks the ${esc(Lt.by)} limit"><small>Latest OB</small><b>none</b><i>${esc(Lt.by)}</i></span>`
         : '';   // with a time, Latest OB is a label on the green line itself
-      const ciBad = Number.isNaN(R.parseHM(day.ci));
       g += `
         <div class="ct-tab" data-day="${i}" style="left:${X(r.ci)}px" title="${dragOpts.duty ? 'Drag the tab to move the whole duty' : ''}">
           <a class="ct-tab-day" href="#day-${i}">Day ${i + 1}</a>
@@ -761,10 +760,10 @@
           ${r.split && r.split.gap != null ? `<span class="ct-tab-split${r.splitValid ? '' : ' bad'}" title="${r.splitValid ? `${esc(r.breakType)} duty: break ${dur(r.gap)}, Max DP ${dur(r.maxDp)}` : 'Break too short: calculated as a standard duty'}">${r.splitValid ? esc(r.breakType) : 'Too short'} <b>${dur(r.split.gap)}</b></span>` : ''}
           ${lobChip}
           ${r.ciExtra ? `<span class="ct-tab-extra" title="Extra report ${signed(r.ciExtra)} on top of the standard ${dur(R.depOffset(day.legs[0].type))}. The check-in moves with the departure. Right-click the tab to change it.">${signed(r.ciExtra)} rep</span>` : ''}
-          <label class="ct-tab-ci"${r.ciExtra ? ' title="Check-in = leg 1 off-block − standard report − extra report"' : r.ciCustom ? ' title="Custom check-in. The departure stays where it is."' : r.ciLocked ? ` title="Locked to leg 1: off-block − ${dur(R.depOffset(day.legs[0].type))} (${esc(day.legs[0].type)}). Type an earlier time for a longer check-in."` : ''}>${r.ciLocked && !r.ciCustom ? '<svg class="lock-ico" viewBox="0 0 12 14" aria-hidden="true"><rect x="1.5" y="6" width="9" height="7" rx="1.5"/><path d="M3.5 6V4.2a2.5 2.5 0 0 1 5 0V6"/></svg>' : ''}<small>CI${viewTz !== 'utc' ? ' UTC' : ''}</small><input class="ct-ci-input${ciBad ? ' invalid' : ''}${r.ciAuto && !r.ciLocked ? ' est' : ''}${r.ciCustom ? ' custom' : ''}" id="tci-${i}" data-day="${i}" data-field="ci" value="${esc(ciShown(day, r))}" placeholder="${hm(r.ci)}" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Day ${i + 1} check-in UTC"></label>${viewTz !== 'utc' ? `<span class="ct-tab-local" title="Check-in in ${viewTz === 'home' ? 'homebase' : 'local'} time">${vtz(r.ci, r, firstDep(r))}</span>` : ''}
         </div>`;
       g += handle('ci', i, 0, r.ci, `Day ${i + 1} check-in`);
-      g += `<button type="button" class="ct-seg ct-report" data-rep-edit="ci" data-day="${i}" style="left:${X(r.ci)}px;width:${W(r.ci, lt[0].off)}px" title="Report ${dur(lt[0].off - r.ci)} · check-in ${vtz(r.ci, r, firstDep(r))}. Click to change the check-in." aria-label="Day ${i + 1} check-in ${hm(r.ci)} UTC: click to change">${(lt[0].off - r.ci) * ppm >= 44 ? `<span>${vt(r.ci, r, firstDep(r))}</span>` : ''}</button>`;
+      const ciWhy = r.ciExtra ? ` (standard ${dur(R.depOffset(day.legs[0].type))} + extra ${dur(r.ciExtra)}, moves with the departure)` : r.ciCustom ? ' (custom: the departure stays where it is)' : r.ciLocked ? ` (locked to leg 1: off-block − ${dur(R.depOffset(day.legs[0].type))})` : '';
+      g += `<button type="button" class="ct-seg ct-report" data-rep-edit="ci" data-day="${i}" style="left:${X(r.ci)}px;width:${W(r.ci, lt[0].off)}px" title="Check-in ${vtz(r.ci, r, firstDep(r))} · report ${dur(lt[0].off - r.ci)}${ciWhy}. Click to change the check-in." aria-label="Day ${i + 1} check-in ${hm(r.ci)} UTC: click to change"><span>${vt(r.ci, r, firstDep(r))}</span></button>`;
       const sp = r.split && r.split.ci2 != null ? r.split : null;
       lt.forEach((t, j) => {
         const l = day.legs[j];
@@ -772,7 +771,7 @@
           // the break between the two parts, the 2nd report, and the 2nd check-in knob
           const ok = r.splitValid;
           g += `<div class="ct-break${ok ? '' : ' bad'}" style="left:${X(sp.ob1)}px;width:${W(sp.ob1, sp.ci2)}px" title="${ok ? esc(r.breakType) : 'Break too short'} ${dur(sp.gap)} (counted ${dur(sp.counted)})">${(sp.ci2 - sp.ob1) * ppm < 96 ? '' : `<span class="ct-chip"><small>${ok ? esc(r.breakType) : 'Break'}</small><b>${dur(sp.gap)}</b><em>${ok ? 'DP ' + dur(r.maxDp) : 'too short'}</em></span>`}</div>`;
-          g += `<button type="button" class="ct-seg ct-report" data-rep-edit="ci2" data-day="${i}" style="left:${X(sp.ci2)}px;width:${W(sp.ci2, t.off)}px" title="2nd report ${dur(t.off - sp.ci2)} · 2nd check-in ${vtz(sp.ci2, r, t.from)}. Click to change it." aria-label="Day ${i + 1} 2nd check-in: click to change">${(t.off - sp.ci2) * ppm >= 44 ? `<span>${vt(sp.ci2, r, t.from)}</span>` : ''}</button>`;
+          g += `<button type="button" class="ct-seg ct-report" data-rep-edit="ci2" data-day="${i}" style="left:${X(sp.ci2)}px;width:${W(sp.ci2, t.off)}px" title="2nd report ${dur(t.off - sp.ci2)} · 2nd check-in ${vtz(sp.ci2, r, t.from)}. Click to change it." aria-label="Day ${i + 1} 2nd check-in: click to change"><span>${vt(sp.ci2, r, t.from)}</span></button>`;
           g += handle('ci2', i, j, sp.ci2, `Day ${i + 1} 2nd check-in`);
         } else if (j > 0 && t.ground != null) {
           g += `<div class="ct-turn ${t.ground < 0 ? 'bad' : ''}" style="left:${X(lt[j - 1].on)}px;width:${W(lt[j - 1].on, t.off)}px" title="Turnaround ${dur(t.ground)}"></div>`;
@@ -1079,16 +1078,8 @@
     box.className = 'ct-editor';
     box.style.left = (rect.left + rect.width / 2) + 'px';
     box.style.top = (rect.top - 6) + 'px';
-    const res = lastResults[i], l0 = state.days[i].legs[0];
-    const presets = kind === 'ci' && res && res.legTimes && res.legTimes[0] && res.legTimes[0].off != null && l0
-      ? `<div class="ct-editor-pre" role="group" aria-label="Report time"><span>Report</span>${[0, 15, 30, 45, 60].map(m => `<button type="button" data-pre="${m}" class="${(res.ciExtra || 0) === m && !(m === 0 && res.ciCustom) ? 'on' : ''}" title="${m ? `Extra report ${dur(m)} on top of the standard ${dur(R.depOffset(l0.type))}: moves with the departure` : `Standard report ${dur(R.depOffset(l0.type))}`}">${m ? '+' + dur(m) : 'Std'}</button>`).join('')}</div>`
-      : '';
-    box.innerHTML = `<label><span>${names[kind]} · UTC</span><input id="ct-editor-input" value="${hm(cur)}" inputmode="numeric" maxlength="5" autocomplete="off"></label>${presets}<small>Enter to set · Esc to cancel</small>`;
+    box.innerHTML = `<label><span>${names[kind]} · UTC</span><input id="ct-editor-input" value="${hm(cur)}" inputmode="numeric" maxlength="5" autocomplete="off"></label><small>Enter to set · Esc to cancel</small>`;
     document.body.appendChild(box);
-    box.querySelectorAll('[data-pre]').forEach(b => {
-      b.addEventListener('pointerdown', ev => ev.preventDefault());   // keep the field focused
-      b.addEventListener('click', ev => { ev.preventDefault(); pushHistory(); closeEditor(); setExtraReport(i, +b.dataset.pre); save(); update(); });
-    });
     const inp = box.querySelector('input');
     inp.focus(); inp.select();
     inp.addEventListener('keydown', ev => {
