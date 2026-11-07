@@ -27,6 +27,11 @@
     Sector_Cap: 2 * H,
     Ext_FDP: 1 * H,               // OMA 7.4.5 (1) p.7-7
     Ext_RestAdd: 2 * H,           // OMA 7.4.5 (6) p.7-7
+    // Extended FDP: most sectors allowed, by how far the FDP reaches into the WOCL (OMA 7.4.5)
+    Ext_MaxSectors: 5,            // no WOCL encroachment
+    Ext_MaxSectors_WOCL: 4,       // WOCL encroached by up to Ext_WOCL_Limit
+    Ext_MaxSectors_WOCL2: 2,      // WOCL encroached by more than Ext_WOCL_Limit
+    Ext_WOCL_Limit: 2 * H,
     Break_MinGap: 2 * H + 45,     // OMA 7.4.4 (2) p.7-6  (gap + 0:30 counted)
     Split_MinGap: 3 * H + 45,     // OMA 7.4.9.2 p.7-8
     MaxDP_Break: 14 * H,          // OMA 7.4.4 (2) p.7-6
@@ -226,16 +231,18 @@
 
   // VJ_Status. buffer = null when there is no next check-in to test against.
   // dpMargin is only given for a split duty (Max DP - duty).
-  function status(fdp, max, buffer, dpMargin) {
+  // sectorsOver = an extended FDP with more sectors than its WOCL band allows.
+  function status(fdp, max, buffer, dpMargin, sectorsOver) {
     const dpOver = dpMargin != null && dpMargin < 0;
-    const fdpOver = fdp > max || dpOver;
+    const secOver = !!sectorsOver;
+    const fdpOver = fdp > max || dpOver || secOver;
     const fdpWatch = max - fdp < REF.Watch_Threshold || (dpMargin != null && dpMargin < REF.Watch_Threshold);
     const has = buffer != null;
     const restShort = has && buffer < 0;
     const restWatch = has && buffer < REF.Watch_Threshold;
-    const what = fdp > max && dpOver ? 'FDP & DP' : dpOver ? 'DP' : 'FDP';
+    const what = [fdp > max && 'FDP', dpOver && 'DP', secOver && 'SECTORS'].filter(Boolean).join(' & ') || 'FDP';
     if (fdpOver && restShort) return what + ' & REST';
-    if (dpOver) return 'EXCEEDS ' + what;
+    if (dpOver || secOver) return 'EXCEEDS ' + what;
     if (fdpOver) return 'EXCEEDS LIMIT';
     if (restShort) return 'REST SHORT';
     if (fdpWatch && restWatch) return 'Observe Duty & Rest';
@@ -359,7 +366,15 @@
     r.ciAuto = false;
     r.ciCustom = false;
     r.ci = null;
-    if (r.ciLocked && Number.isFinite(ciIn) && Number.isFinite(legs[0].off)) {
+    // Extra report (maintenance etc.): minutes added before the standard report time.
+    // The check-in then follows leg 1 when the departure moves.
+    const extra = Number(day.ciExtra);
+    r.ciExtra = Number.isFinite(extra) && extra !== 0 && String(day.ciExtra == null ? '' : day.ciExtra).trim() !== '' ? Math.round(extra) : 0;
+    if (!(r.ciExtra && !Number.isFinite(ciIn) && legs.length && Number.isFinite(legs[0].off))) r.ciExtra = 0;
+    if (r.ciExtra) {
+      r.ciCustom = true;
+      r.ci = r.dateAbs + legs[0].off - depOffset(legs[0].type) - r.ciExtra;
+    } else if (r.ciLocked && Number.isFinite(ciIn) && Number.isFinite(legs[0].off)) {
       r.ciCustom = true;
       r.ci = r.dateAbs + legs[0].off - clockDiff(legs[0].off, ciIn);
     } else if (Number.isFinite(ciIn)) {
@@ -527,6 +542,14 @@
     r.sectorDed = sectorDed(r.sectors);
     r.maxFdp = maxFdp(r.localStart, r.localEnd, r.sectors, r.ext);
     r.margin = r.maxFdp - r.fdp;
+    // Extended FDP: sector limit by WOCL encroachment (none 5, up to 2:00 → 4, more than 2:00 → 2)
+    r.sectorLimit = null;
+    r.sectorsOver = false;
+    if (r.ext) {
+      r.sectorLimit = r.woclOverlap > REF.Ext_WOCL_Limit ? REF.Ext_MaxSectors_WOCL2
+        : r.woclOverlap > 0 ? REF.Ext_MaxSectors_WOCL : REF.Ext_MaxSectors;
+      r.sectorsOver = r.sectors > r.sectorLimit;
+    }
     r.marginNoExt = Math.floor(r.baseMax - r.woclDed - r.sectorDed + 1e-9) - r.fdp;
 
     const need = restNeed(r.duty, r.hb, r.ext, r.tzr, r.maxTz);
@@ -568,7 +591,7 @@
           r.restAvailable = r.schedCi - r.co;
         }
       }
-      if (r.complete) r.status = status(r.fdp, r.maxFdp, r.buffer == null ? null : r.buffer, r.splitValid ? r.dpMargin : null);
+      if (r.complete) r.status = status(r.fdp, r.maxFdp, r.buffer == null ? null : r.buffer, r.splitValid ? r.dpMargin : null, r.sectorsOver);
     });
     return out;
   }

@@ -1,4 +1,4 @@
-# Duty Chain View
+# Duty Chain
 
 Browser-only duty and rest checker for a multi-day duty chain. It is ported from the
 Excel "Duty" sheet (Duty_Neu) and gives the same results for the same inputs.
@@ -58,7 +58,11 @@ or use the VS Code "Live Server" extension.
     Magnetic snap also pulls the last on-block onto them.
   - The timeline and day cards are linked: hovering or working in one highlights the other, and
     clicking a leg jumps to it in its day card.
-- Click a flight on the timeline: that day's own card (all inputs, leg columns, duty type, split box
+- Click a flight on the timeline: a dropdown with its type (Ferry / PAX / Lineage / Positioning), "Open day
+  report", "Read screenshot into this leg" (or Ctrl+V while the dropdown is open), edit times, and
+  "Split duty: break after this leg" with a preview of what it gives (Split 3:15, Break 2:45, or too short;
+  and whether the next leg would be moved to the shortest Split). A second click closes it.
+- Double-click a flight on the timeline: that day's own card (all inputs, leg columns, duty type, split box
   and the full report) opens right under its lane, and the later days move down to make room. It is the
   real card, moved up from the list (a placeholder marks its spot), so everything can be edited there
   and the timeline, card and chain table stay in step. ‹ › step through the days, "Back to the day list"
@@ -70,9 +74,9 @@ or use the VS Code "Live Server" extension.
   off screen are skipped by the browser (content-visibility).
 - index.html loads styles.css / *.js with ?v=YYYYMMDD. Change it with every update so browsers fetch
   the new files instead of a saved copy.
-- Times switch (top of the page): UTC · Homebase (each day's WOCL TZ) · Local (off-blocks in the
-  departure airport's time, on-blocks and rest in the arrival airport's, with summer time from the
-  airport's time zone). Typed times are always UTC; in Homebase/Local a small blue "= 07:30 CET" under
+- Times switch (top of the page): UTC · Local (off-blocks in the departure airport's time, on-blocks
+  and rest in the arrival airport's, with summer time from the airport's time zone). Typed times are
+  always UTC; in Local a small blue "= 07:30 CET" under
   each typed time shows the converted time, and the timeline tab shows the local check-in.
 - ICAO suggestions: typing in From / To lists matching ICAO codes with city and airport name;
   ↑ ↓ and Enter (or a click) pick one, and the cursor moves on to the next box.
@@ -80,8 +84,9 @@ or use the VS Code "Live Server" extension.
   its lane in the timeline) and press Ctrl+V, or use that day's "Paste screenshot" button. Cloudflare
   Workers AI reads it on the website and the flights replace that day's legs straight away (times are
   read as UTC), with a short notice and Undo. A schedule with several dates fills the day with the first
-  date and adds new days after it for the others. "Read schedule" at the top also takes dropped files
-  and pasted text (one flight per line: two airport codes and two times, optional date and type).
+  date and adds new days after it for the others. When the clipboard has no picture, "Paste screenshot"
+  opens the reader, which also takes dropped files and pasted text (one flight per line: two airport
+  codes and two times, optional date and type). A screenshot the AI reads as local time gets a warning.
 - The chain table is at the top of the page; each day's legs are listed under its row (type, from, to,
   off, on) and can be edited there, added or removed. ▸ shows or hides a day's legs.
 - WOCL TZ "Auto" (the default) uses CET in winter and CEST in summer from each duty's date
@@ -112,9 +117,12 @@ or use the VS Code "Live Server" extension.
 - Check-in is locked to leg 1 for Ferry, PAX and Positioning: check-in = leg 1 off-block minus the
   fixed report time (Ferry 0:30, PAX 1:00, Positioning 1:00). Changing either one moves the other
   (dragging leg 1, or its off-block). Lineage (1:30) stays free.
-- For a longer check-in (maintenance etc.) type an earlier check-in, or drag the timeline knob:
-  it becomes a custom check-in and the departure does not move. "Reset" next to Check-in goes
-  back to the standard report time. A report shorter than the standard one shows a warning.
+- For a longer check-in (maintenance etc.): right-click the day tab → Extra report +0:15 / +0:30 /
+  +0:45 / +1:00, or type an earlier check-in, or drag the check-in knob. On Ferry, PAX and Positioning
+  this is stored as an extra report (minutes before the standard report time, `ciExtra`), so the
+  check-in moves with the departure; the day tab shows a "+0:45 rep" chip. "Reset" next to Check-in
+  (or "Standard report" in the tab menu) goes back to the standard report time. A report shorter than
+  the standard one shows a warning; a check-in after the departure is a violation.
 - Company-policy (CP) rest is not added after a duty made up only of Positioning legs. It depends on
   today's duty, not on the next day's departure type (the Excel's "no CP before a Positioning
   departure" rule was wrong and is not used).
@@ -136,6 +144,26 @@ or use the VS Code "Live Server" extension.
 - The "Extra columns" checkboxes (bottom of each day, shared by all days) show the optional columns
   (J, K, L, P, S, T) inside their own group. FDP, Duty and WOCL overlap are always shown.
   The choice is remembered in the browser.
+
+- Page layout: the chain table, timeline and day reports on the left, the Violations panel on the right
+  (on top on narrow screens). It lists every limit broken in the chain (Max FDP, Max DP, minimum rest,
+  split break too short, too many legs on an extended FDP, overlapping legs, check-in after departure,
+  input errors), then a Watch list (margins under 1:00, short report, route gaps, missing airports).
+  Click an item to open that day under its lane.
+- Chain table: one TZR column (Yes / No; the time zones crossed are in its tooltip), WOCL overlap and
+  deduction next to it under Check. WOCL TZ, HB, Departure type (AA, = leg 1 of the next day) and
+  Scheduled check-in (AD, = the next day's check-in) can all be changed in the table.
+- Day reports: the header shows two meters, FDP (used / Max FDP) and Rest (available / minimum rest +
+  CP), each with its own pill; a split duty adds a DP meter. The timeline's rest chip shows the same
+  available / required.
+- Extended FDP leg limit (REF.Ext_MaxSectors*): 5 sectors without WOCL encroachment, 4 with up to 2:00,
+  2 with more than 2:00 (WOCL overlap from check-in to on-block, in the WOCL TZ). Only on Extension
+  duties. Breaking it gives the status EXCEEDS SECTORS.
+- The chain opens on today: a saved chain whose Day 1 is in the past is moved forward (all days by the
+  same number of days; Undo puts it back). "New chain" offers "Keep the schedule" (Day 1 = today) or
+  "Clear everything".
+- The timeline opens at 36 px per hour or more so flights are long enough to read and click; "Fit"
+  shows the whole chain however small.
 
 ## Differences from Excel
 
