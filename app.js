@@ -763,7 +763,7 @@
         </div>`;
       g += handle('ci', i, 0, r.ci, `Day ${i + 1} check-in`);
       const ciWhy = r.ciExtra ? ` (standard ${dur(R.depOffset(day.legs[0].type))} + extra ${dur(r.ciExtra)}, moves with the departure)` : r.ciCustom ? ' (custom: the departure stays where it is)' : r.ciLocked ? ` (locked to leg 1: off-block − ${dur(R.depOffset(day.legs[0].type))})` : '';
-      g += `<button type="button" class="ct-seg ct-report" data-rep-edit="ci" data-day="${i}" style="left:${X(r.ci)}px;width:${W(r.ci, lt[0].off)}px" title="Check-in ${vtz(r.ci, r, firstDep(r))} · report ${dur(lt[0].off - r.ci)}${ciWhy}. Click to change the check-in." aria-label="Day ${i + 1} check-in ${hm(r.ci)} UTC: click to change"><span>${vt(r.ci, r, firstDep(r))}</span></button>`;
+      g += `<button type="button" class="ct-seg ct-report" data-rep-edit="ci" data-day="${i}" style="left:${X(r.ci)}px;width:${W(r.ci, lt[0].off)}px" title="Check-in ${vtz(r.ci, r, firstDep(r))} · report ${dur(lt[0].off - r.ci)}${ciWhy}. Click to change the check-in." aria-label="Day ${i + 1} check-in ${hm(r.ci)} UTC: click to change"></button>`;
       const sp = r.split && r.split.ci2 != null ? r.split : null;
       lt.forEach((t, j) => {
         const l = day.legs[j];
@@ -771,7 +771,7 @@
           // the break between the two parts, the 2nd report, and the 2nd check-in knob
           const ok = r.splitValid;
           g += `<div class="ct-break${ok ? '' : ' bad'}" style="left:${X(sp.ob1)}px;width:${W(sp.ob1, sp.ci2)}px" title="${ok ? esc(r.breakType) : 'Break too short'} ${dur(sp.gap)} (counted ${dur(sp.counted)})">${(sp.ci2 - sp.ob1) * ppm < 96 ? '' : `<span class="ct-chip"><small>${ok ? esc(r.breakType) : 'Break'}</small><b>${dur(sp.gap)}</b><em>${ok ? 'DP ' + dur(r.maxDp) : 'too short'}</em></span>`}</div>`;
-          g += `<button type="button" class="ct-seg ct-report" data-rep-edit="ci2" data-day="${i}" style="left:${X(sp.ci2)}px;width:${W(sp.ci2, t.off)}px" title="2nd report ${dur(t.off - sp.ci2)} · 2nd check-in ${vtz(sp.ci2, r, t.from)}. Click to change it." aria-label="Day ${i + 1} 2nd check-in: click to change"><span>${vt(sp.ci2, r, t.from)}</span></button>`;
+          g += `<button type="button" class="ct-seg ct-report" data-rep-edit="ci2" data-day="${i}" style="left:${X(sp.ci2)}px;width:${W(sp.ci2, t.off)}px" title="2nd report ${dur(t.off - sp.ci2)} · 2nd check-in ${vtz(sp.ci2, r, t.from)}. Click to change it." aria-label="Day ${i + 1} 2nd check-in: click to change"></button>`;
           g += handle('ci2', i, j, sp.ci2, `Day ${i + 1} 2nd check-in`);
         } else if (j > 0 && t.ground != null) {
           g += `<div class="ct-turn ${t.ground < 0 ? 'bad' : ''}" style="left:${X(lt[j - 1].on)}px;width:${W(lt[j - 1].on, t.off)}px" title="Turnaround ${dur(t.ground)}"></div>`;
