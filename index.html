@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261107a">
+<link rel="stylesheet" href="styles.css?v=20261107b">
 <script>try { var t = localStorage.getItem('dutychain.theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
@@ -22,10 +22,13 @@
       <span class="seg tz-seg" role="group" aria-label="Show times in">
         <span>Times</span><button type="button" data-viewtz="utc" id="tz-utc" title="All times in UTC">UTC</button><button type="button" data-viewtz="local" id="tz-local" title="Off-blocks in the departure airport's local time, on-blocks and rest in the arrival airport's, with summer time">Local</button>
       </span>
-      <button type="button" class="btn ghost" data-act="new-chain" id="btn-clear" aria-haspopup="menu" title="Start a new chain: keep the schedule or clear it">New chain ▾</button>
+      <button type="button" class="btn ghost" data-act="read-open" id="btn-read" title="Read legs from a screenshot or pasted text">Read schedule</button>
+      <button type="button" class="btn ghost" data-act="new-chain" id="btn-clear" aria-haspopup="menu" title="Start a new chain in a new tab (this one is kept), copy it, or clear it">New chain ▾</button>
       <button type="button" class="btn ghost theme-btn" id="btn-theme" title="Switch between automatic, night and day mode"><span aria-hidden="true" id="theme-ico">◐</span> <span id="theme-label">Auto</span></button>
     </div>
   </header>
+
+  <nav class="chain-tabs" id="chain-tabs" aria-label="Chains" hidden></nav>
 
   <div class="layout">
   <div class="main-col">
@@ -134,8 +137,8 @@
   </aside>
   </div>
 </div>
-<script src="airports.js?v=20261107a"></script>
-<script src="rules.js?v=20261107a"></script>
-<script src="app.js?v=20261107a"></script>
+<script src="airports.js?v=20261107b"></script>
+<script src="rules.js?v=20261107b"></script>
+<script src="app.js?v=20261107b"></script>
 </body>
 </html>

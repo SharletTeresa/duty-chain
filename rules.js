@@ -412,7 +412,7 @@
         if (Number.isFinite(l.off)) off = nextAt(ci2 != null ? ci2 : prevOn, l.off);
         else if (Number.isFinite(l.turn)) { off = prevOn + l.turn; offAuto = true; }
         else if (ci2 != null) { off = ci2 + rep; offAuto = true; }
-        else { off = prevOn + (REF.Split_MinGap - REF.Split_GapAdd) + rep; offAuto = true; }   // shortest Split
+        else { off = prevOn + e.turnaround; offAuto = true; }   // standard turnaround: the page asks before stretching it to a Split
         if (split.locked) {
           if (Number.isFinite(ci2In)) { ci2 = off - clockDiff(mod(off), ci2In); split.ci2Custom = true; }
           else ci2 = off - rep;
@@ -437,16 +437,19 @@
     });
 
     const placed = r.legTimes.filter(t => t.off != null && t.on != null);
-    r.sectors = placed.length;
+    // Sectors = legs flown, Positioning legs not counted
+    r.posLegs = legs.filter((l, j) => l.type === 'Positioning' && r.legTimes[j].off != null && r.legTimes[j].on != null).length;
+    r.sectorsAuto = placed.length - r.posLegs;
+    r.sectors = r.sectorsAuto;
     r.legsCount = legs.length;
-    // Sectors can be typed in the chain table; blank = number of legs
+    // Sectors can be typed in the chain table; blank = legs without Positioning
     const secIn = String(day.sectors == null ? '' : day.sectors).trim();
     if (secIn !== '') {
       const n = Number(secIn);
-      if (Number.isInteger(n) && n > 0) {
+      if (Number.isInteger(n) && n >= 0) {
         r.sectors = n;
         r.sectorsManual = true;
-        if (n !== legs.length) r.warnings.push(`Sectors set to ${n} (${legs.length} ${legs.length === 1 ? 'leg' : 'legs'} entered): the sector deduction uses ${n}. Clear Sectors to count the legs again.`);
+        if (n !== r.sectorsAuto) r.warnings.push(`Sectors set to ${n} (${r.sectorsAuto} counted from the legs): the sector deduction uses ${n}. Clear Sectors to count the legs again.`);
       } else {
         r.errors.push('Sectors must be a whole number.');
       }
@@ -490,6 +493,12 @@
     }
     r.report = r.legTimes[0].off - r.ci;
     if (placed.some(p => p.block > 12 * H)) r.warnings.push('A leg is over 12 hours block. Check the times.');
+    // a time earlier than the one before it is read as the next day; flag it when the gap gets long
+    r.legTimes.forEach((t, j) => {
+      if (j > 0 && t.ground != null && t.ground > 12 * H) {
+        r.warnings.push(`Leg ${j + 1} departs ${fmtDur(t.ground)} after leg ${j} lands, so its off-block is read as the next day. Check the time.`);
+      }
+    });
 
     r.on = placed[placed.length - 1].on;
     r.utcOffset = utcOffset(r.woclTz);

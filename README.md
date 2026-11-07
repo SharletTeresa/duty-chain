@@ -19,14 +19,19 @@ locally, or use the VS Code "Live Server" extension.
 
 ## What the page does
 
+- **Tabs**: each chain has its own tab. "New chain" opens a new tab (the old one is kept), copies the
+  chain to a new tab, or clears it.
 - **Chain table**: one row per duty, legs underneath. Every input can be edited here.
 - **Chain timeline**: every duty on one time line, with WOCL, Max FDP, rest and latest on-block.
   Drag to change times; click a flight for its type and options, double-click for its day report.
+  "+" at the end of a lane adds a blank leg, or legs read from a screenshot or text.
 - **Day reports**: all inputs per duty, with FDP and Rest meters.
 - **Violations** (right side): every limit broken in the chain, plus a Watch list. Click to open the day.
-- **Screenshots**: Ctrl+V a schedule into a day, or into one leg from its dropdown. Times are read as UTC.
+- **Screenshots**: "Read schedule" at the top, Ctrl+V into a day, into one leg (its dropdown), or after
+  the last leg (the "+" menu). Times are read as UTC.
 
-Typed times are always UTC; the UTC / Local switch only changes what is shown. The chain opens on today.
+Typed times are always UTC; the UTC / Local switch only changes what is shown. A time earlier than the
+one before it is read as the next day (flagged when a turnaround comes out over 12 hours).
 
 ## Rules that differ from the Excel
 
@@ -34,7 +39,10 @@ Typed times are always UTC; the UTC / Local switch only changes what is shown. T
 - No check-out after a Positioning last leg.
 - Check-in is locked to leg 1 for Ferry, PAX and Positioning; a longer report is kept as an extra report
   that moves with the departure.
+- Sectors do not count Positioning legs.
 - Extended FDP leg limit: 5 sectors, 4 with up to 2:00 WOCL overlap, 2 with more.
+- Split duty with a break that is too short: the page asks whether to move the next leg to the shortest
+  Split or Break; nothing moves on its own.
 - Max FDP is rounded down to the whole minute; rest uses real dates instead of the ±12 h clock rule.
 
 ## Deploy
