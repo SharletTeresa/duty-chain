@@ -1057,3 +1057,10 @@ button.ct-leg.is-menu { outline: 2px solid var(--accent); outline-offset: 2px; z
 
 /* hidden box that receives Ctrl+V outside text fields, so screenshots paste everywhere */
 .paste-catcher { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; resize: none; overflow: hidden; }
+
+/* Latest OB as a label on the line (below the bars), not in the day tab */
+.ct-lob > span { top: 54px; left: -3px; border-radius: 0 5px 5px 5px; }
+
+/* time cursor: bubble at the bottom edge, so it never covers a day tab */
+.ct-cursor span { top: auto; bottom: 8px; }
+.ct-cursor span i { font-style: normal; opacity: .7; }

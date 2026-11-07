@@ -748,7 +748,7 @@
       const Lt = lobPick(r);
       const lobChip = !Lt ? '' : Lt.none
         ? `<span class="ct-tab-lob bad" title="Even the earliest on-block breaks the ${esc(Lt.by)} limit"><small>Latest OB</small><b>none</b><i>${esc(Lt.by)}</i></span>`
-        : Lt.open ? '' : `<span class="ct-tab-lob${Lt.t < r.on ? ' bad' : ''}" title="Latest on-block for the last leg (${esc(Lt.by)})"><small>Latest OB</small><b>${vt(Lt.t, r, lastArr(r))}</b><i>${esc(Lt.by)}</i></span>`;
+        : '';   // with a time, Latest OB is a label on the green line itself
       const ciBad = Number.isNaN(R.parseHM(day.ci));
       g += `
         <div class="ct-tab" data-day="${i}" style="left:${X(r.ci)}px" title="${dragOpts.duty ? 'Drag the tab to move the whole duty' : ''}">
@@ -787,7 +787,7 @@
       if (L && L.t != null && !L.open) {
         if (L.t > r.on) g += `<div class="ct-room" style="left:${X(r.on)}px;width:${W(r.on, L.t)}px" title="Room to latest on-block (${L.by}): ${dur(L.t - r.on)}"></div>`;
         else if (L.t < r.on) g += `<div class="ct-over" style="left:${X(L.t)}px;width:${W(L.t, r.on)}px" title="Past latest on-block (${L.by}) by ${dur(r.on - L.t)}"></div>`;
-        g += `<div class="ct-lob ${L.t < r.on ? 'bad' : ''}" style="left:${X(L.t)}px" title="Latest on-block ${vtz(L.t, r, lastArr(r))} (${esc(L.by)})"></div>`;
+        g += `<div class="ct-lob ${L.t < r.on ? 'bad' : ''}" style="left:${X(L.t)}px" title="Latest on-block ${vtz(L.t, r, lastArr(r))} (${esc(L.by)})"><span><small>Latest OB</small>${vt(L.t, r, lastArr(r))}<i>${esc(L.by)}</i></span></div>`;
       } else if (L && L.none) {
         /* shown in the tab */
       } else if (!L && r.margin > 0) {
@@ -1577,21 +1577,45 @@
     });
     sc.addEventListener('pointerleave', () => { const c = byId('ct-cursor'); if (c) c.hidden = true; });
 
-    // time cursor: UTC and homebase local time under the pointer
+    // time cursor: UTC and the local time where the crew is at that moment
+    const curApt = x => !x ? null : typeof x === 'string' ? R.airport(x) : x;
+    const curCode = (x, a) => esc(((a && (a.icao || a.iata)) || (typeof x === 'string' ? x : '') || '').toUpperCase());
+    function curLocal(t, x) {
+      const a = curApt(x), o = aptOffset(a, t);
+      return o == null ? '' : `<b>${hm(t + o)}</b> ${curCode(x, a)}`;
+    }
+    // where the crew is at time t: { at } on the ground, { from, to } in the air
+    function placeAt(t) {
+      let at = null;
+      for (const r of lastResults) {
+        if (!r || !r.complete || !r.legTimes) continue;
+        for (const lt of r.legTimes) {
+          if (lt.off == null || lt.on == null) continue;
+          if (t < lt.off) return { at: at || lt.from };
+          if (t <= lt.on) return { from: lt.from, to: lt.to };
+          at = lt.to;
+        }
+      }
+      return { at };
+    }
     function moveCursor(e) {
       const c = byId('ct-cursor');
       if (!c) return;
-      if (!dragOpts.cursor || e.target.closest('.ct-tab, .ct-h')) { c.hidden = true; return; }
+      if (!dragOpts.cursor || e.target.closest('.ct-h')) { c.hidden = true; return; }
       const canvas = sc.querySelector('.ct-canvas');
       if (!canvas) return;
       const x = e.clientX - canvas.getBoundingClientRect().left;
       const t = tlStart + x / (tlScale / 60);
-      const first = lastResults.find(r => r.complete);
-      const off = first && first.utcOffset != null ? first.utcOffset : 0;
-      const zone = first ? first.woclTz : '';   // homebase of the first duty
+      const p = placeAt(t);
+      let loc = '';
+      if (p.at) loc = curLocal(t, p.at);
+      else if (p.from) {
+        const a = curLocal(t, p.from), b = curLocal(t, p.to);
+        loc = a && b ? `${a} → ${b}` : a || b;
+      }
       c.hidden = false;
       c.style.left = x.toFixed(1) + 'px';
-      c.firstElementChild.innerHTML = `<b>${hm(t)}</b> UTC · ${hm(t + off * 60)} ${esc(zone)}`;
+      c.firstElementChild.innerHTML = loc ? `${loc} <i>local</i> · <b>${hm(t)}</b> UTC` : `<b>${hm(t)}</b> UTC`;
     }
     const end = () => {
       pending = null;
