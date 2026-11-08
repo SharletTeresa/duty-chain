@@ -2801,22 +2801,12 @@
     return 'new';
   }
 
-  // "Paste screenshot" button: read the clipboard if the browser allows it, otherwise open the reader for that day
+  // "Paste screenshot" items: wait for Ctrl+V. The clipboard is NOT read straight away, because it may
+  // still hold an older screenshot (for example one pasted into "Read schedule" earlier).
   async function readForDay(i) { return readInto(String(i)); }
   // the same for one leg (`leg:i:j`, the flight read replaces it) or the end of a day (`add:i`)
   const readForLeg = (i, j) => readInto(`leg:${i}:${j}`);
-  async function readInto(target) {
-    if (navigator.clipboard && navigator.clipboard.read) {
-      try {
-        const items = await navigator.clipboard.read();
-        for (const it of items) {
-          const type = it.types.find(t => t.startsWith('image/'));
-          if (type) { readImageInto(await it.getType(type), target); return; }
-        }
-      } catch (e) { /* no permission, or the browser cannot read pictures from the clipboard */ }
-    }
-    armPaste(target);   // wait for Ctrl+V (always works); the toast also offers the reader
-  }
+  function readInto(target) { armPaste(target); }
 
 
   function readerTargets(sel) {
@@ -2920,7 +2910,7 @@
   function armPaste(target) {
     armed = { target, until: Date.now() + 120000 };
     catchNextPaste(target);
-    toast(`Press Ctrl+V to paste the screenshot into ${dayName(target)}.`, { tone: 'busy', stay: true, action: 'Open the reader', run: () => { armed = null; openReader(target); } });
+    toast(`Take or copy the screenshot, then press Ctrl+V here to read it into ${dayName(target)}. Esc cancels.`, { tone: 'busy', stay: true, action: 'Open the reader', run: () => { armed = null; openReader(target); } });
   }
 
   document.addEventListener('keydown', e => {
