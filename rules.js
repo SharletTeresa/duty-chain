@@ -26,17 +26,22 @@
     Sector_PerDeduction: 30,
     Sector_Cap: 2 * H,
     Ext_FDP: 1 * H,               // OMA 7.4.5 (1) p.7-7
-    Ext_RestAdd: 2 * H,           // OMA 7.4.5 (6) p.7-7
+    Ext_RestAdd: 2 * H,           // OMA 7.4.5 (6) p.7-7: rest after an extended FDP when the crew had full CP rest before it
+    Ext_RestAdd_NoCP: 4 * H,      // company policy: rest after an extended FDP without full CP rest before it
     // Extended FDP: most sectors allowed, by how far the FDP reaches into the WOCL (OMA 7.4.5)
     Ext_MaxSectors: 5,            // no WOCL encroachment
     Ext_MaxSectors_WOCL: 4,       // WOCL encroached by up to Ext_WOCL_Limit
     Ext_MaxSectors_WOCL2: 2,      // WOCL encroached by more than Ext_WOCL_Limit
     Ext_WOCL_Limit: 2 * H,
-    Break_MinGap: 2 * H + 45,     // OMA 7.4.4 (2) p.7-6  (gap + 0:30 counted)
-    Split_MinGap: 3 * H + 45,     // OMA 7.4.9.2 p.7-8
+    // Break / split: the break runs from check-out (on-block + 0:15) to the 2nd check-in
+    // (off-block - 0:30, any leg type), so on-block to off-block = break + 0:45
+    Break_MinGap: 2 * H,          // OMA 7.4.4 (2) p.7-6  (on-block to off-block 2:45)
+    Split_MinGap: 3 * H,          // OMA 7.4.9.2 p.7-8   (on-block to off-block 3:45)
+    Split_CheckOut: 15,           // check-out before the break
+    Split_Report2: 30,            // 2nd check-in before the first leg after the break, every leg type
+    Split_MaxLegsAfter: 2,        // at most 2 legs after the break (Positioning not counted)
     MaxDP_Break: 14 * H,          // OMA 7.4.4 (2) p.7-6
     MaxDP_Split: 18 * H,          // OMA 7.4.9.2 p.7-8
-    Split_GapAdd: 30,             // VJ_BreakType: the gap is counted + 0:30
     Rest_Home: 12 * H,            // OMA 7.5.1.1 p.7-8
     Rest_Away: 10 * H,            // OMA 7.5.1.2 p.7-8
     Rest_Cap: 18 * H,
@@ -59,21 +64,56 @@
 
   // Homebase time zone conversion table (Reference Tables A50:B64)
   const TZ_ZONES = Object.freeze([
+    { zone: 'HST', offset: -10, note: 'Hawaii' },
+    { zone: 'AKST', offset: -9, note: 'Alaska winter' },
+    { zone: 'AKDT', offset: -8, note: 'Alaska summer' },
+    { zone: 'PST', offset: -8, note: 'US / Canada Pacific winter' },
+    { zone: 'PDT', offset: -7, note: 'US / Canada Pacific summer' },
+    { zone: 'MST', offset: -7, note: 'US / Canada Mountain winter, Arizona' },
+    { zone: 'MDT', offset: -6, note: 'US / Canada Mountain summer' },
+    { zone: 'CST-US', offset: -6, note: 'US / Canada Central winter, Mexico City' },
+    { zone: 'CDT', offset: -5, note: 'US / Canada Central summer' },
+    { zone: 'EST', offset: -5, note: 'US / Canada Eastern winter, Colombia, Peru' },
+    { zone: 'EDT', offset: -4, note: 'US / Canada Eastern summer' },
+    { zone: 'AST-ATL', offset: -4, note: 'Atlantic / Caribbean' },
+    { zone: 'BRT', offset: -3, note: 'Brazil (Sao Paulo)' },
+    { zone: 'ART', offset: -3, note: 'Argentina' },
     { zone: 'UTC', offset: 0, note: 'Zulu, no conversion' },
     { zone: 'GMT', offset: 0, note: 'UK winter' },
     { zone: 'WET', offset: 0, note: 'Portugal / Ireland winter' },
     { zone: 'WEST', offset: 1, note: 'Western European Summer' },
     { zone: 'BST', offset: 1, note: 'British Summer Time' },
+    { zone: 'WAT', offset: 1, note: 'West Africa (Lagos)' },
     { zone: 'CET', offset: 1, note: 'Central European winter' },
     { zone: 'CEST', offset: 2, note: 'Central European summer' },
     { zone: 'EET', offset: 2, note: 'Eastern European winter' },
+    { zone: 'SAST', offset: 2, note: 'South Africa' },
+    { zone: 'IST-IL', offset: 2, note: 'Israel winter' },
     { zone: 'EEST', offset: 3, note: 'Eastern European summer' },
+    { zone: 'IDT', offset: 3, note: 'Israel summer' },
+    { zone: 'TRT', offset: 3, note: 'Turkey' },
     { zone: 'MSK', offset: 3, note: 'Moscow' },
+    { zone: 'AST-ARB', offset: 3, note: 'Saudi Arabia / Qatar / Kuwait / Bahrain' },
+    { zone: 'EAT', offset: 3, note: 'East Africa (Nairobi)' },
     { zone: 'GST', offset: 4, note: 'UAE / Oman' },
     { zone: 'PKT', offset: 5, note: 'Pakistan' },
     { zone: 'IST', offset: 5.5, note: 'India' },
+    { zone: 'NPT', offset: 5.75, note: 'Nepal' },
+    { zone: 'BDT', offset: 6, note: 'Bangladesh' },
     { zone: 'ICT', offset: 7, note: 'Thailand / Vietnam' },
-    { zone: 'SGT', offset: 8, note: 'Singapore / Malaysia' }
+    { zone: 'WIB', offset: 7, note: 'Indonesia west (Jakarta)' },
+    { zone: 'SGT', offset: 8, note: 'Singapore / Malaysia' },
+    { zone: 'HKT', offset: 8, note: 'Hong Kong / Macau' },
+    { zone: 'CST-CN', offset: 8, note: 'China' },
+    { zone: 'PHT', offset: 8, note: 'Philippines' },
+    { zone: 'AWST', offset: 8, note: 'Australia west (Perth)' },
+    { zone: 'JST', offset: 9, note: 'Japan' },
+    { zone: 'KST', offset: 9, note: 'Korea' },
+    { zone: 'ACST', offset: 9.5, note: 'Australia central winter (Darwin, Adelaide)' },
+    { zone: 'AEST', offset: 10, note: 'Australia east winter (Sydney, Brisbane)' },
+    { zone: 'AEDT', offset: 11, note: 'Australia east summer (Sydney)' },
+    { zone: 'NZST', offset: 12, note: 'New Zealand winter' },
+    { zone: 'NZDT', offset: 13, note: 'New Zealand summer' }
   ]);
 
   const DEP_TYPES = Object.freeze(['Ferry', 'PAX', 'Lineage', 'Positioning']);
@@ -168,11 +208,10 @@
     return Math.floor(m + 1e-9);
   }
 
-  // VJ_BreakType: the gap between the two FDPs (+ 0:30) makes it a Split, a Break, or neither
+  // VJ_BreakType: the break (check-out to 2nd check-in, i.e. without the 0:15 and 0:30) makes it a Split, a Break, or neither
   function breakType(gap) {
-    const counted = gap + REF.Split_GapAdd;
-    if (counted >= REF.Split_MinGap) return 'Split';
-    if (counted >= REF.Break_MinGap) return 'Break';
+    if (gap >= REF.Split_MinGap) return 'Split';
+    if (gap >= REF.Break_MinGap) return 'Break';
     return null;
   }
   // VJ_MaxDP
@@ -201,10 +240,11 @@
   }
 
   // VJ_RestNeed
-  function restNeed(duty, hb, ext, tzr, maxTz) {
+  // extAdd: rest added after an extended FDP (2:00 after full CP rest, otherwise 4:00)
+  function restNeed(duty, hb, ext, tzr, maxTz, extAdd) {
     const floor = restFloor(hb, tzr, maxTz);
     if (typeof floor === 'string') return floor;
-    const rest = Math.max(duty, floor) + (ext ? REF.Ext_RestAdd : 0);
+    const rest = Math.max(duty, floor) + (ext ? (extAdd != null ? extAdd : REF.Ext_RestAdd) : 0);
     return tzrAtHome(hb, tzr) ? rest : Math.min(rest, REF.Rest_Cap);
   }
 
@@ -404,9 +444,9 @@
       const before = prevOn;
       let off = null, offAuto = false, on = null, onAuto = false;
       if (split && j === split.k + 1 && prevOn != null) {
-        // first leg after the break: the 2nd check-in sits between the two parts
-        const rep = depOffset(l.type);
-        split.locked = split.mode === 'locked' && isLockedType(l.type);
+        // first leg after the break: the 2nd check-in sits between the two parts, 0:30 before it (every leg type)
+        const rep = REF.Split_Report2;
+        split.locked = split.mode === 'locked';   // 0:30 before the leg, for every leg type
         let ci2 = null;
         if (!split.locked && Number.isFinite(ci2In)) ci2 = nextAt(prevOn - 3 * H, ci2In);
         if (Number.isFinite(l.off)) off = nextAt(ci2 != null ? ci2 : prevOn, l.off);
@@ -521,14 +561,16 @@
     if (split) {
       const t2 = r.legTimes[split.k + 1];
       split.ob1 = r.legTimes[split.k].on;
-      split.gap = split.ci2 - split.ob1;
-      split.counted = split.gap + REF.Split_GapAdd;
+      split.co1 = split.ob1 + REF.Split_CheckOut;     // check-out before the break
+      split.gap = split.ci2 - split.co1;               // the break: check-out to 2nd check-in
+      split.ground = t2.off - split.ob1;               // on-block to off-block (break + 0:45 with the standard times)
+      split.counted = split.ground;
       split.type = breakType(split.gap);
       split.report = t2.off - split.ci2;
-      const rep = depOffset(legs[split.k + 1].type);
+      const rep = REF.Split_Report2;
       if (split.report < 0) r.warnings.push(`2nd check-in is after leg ${split.k + 2} off-block.`);
       else if (!split.ci2Auto && split.report < rep) {
-        r.warnings.push(`2nd report time ${fmtDur(split.report)} is shorter than the ${fmtDur(rep)} for ${legs[split.k + 1].type}.`);
+        r.warnings.push(`2nd report time ${fmtDur(split.report)} is shorter than the ${fmtDur(rep)} after a break.`);
       }
       if (split.type) {
         r.splitValid = true;
@@ -542,11 +584,18 @@
         r.maxDp = maxDp(split.type);
         r.dpMargin = r.maxDp - r.duty;
       } else {
-        r.alerts.push(`The break of ${fmtDur(split.gap)} (on-block ${fmtClock(split.ob1)} to 2nd check-in ${fmtClock(split.ci2)}) is too short for a split duty: ` +
-          `it needs ${fmtDur(REF.Break_MinGap - REF.Split_GapAdd)} for a Break or ${fmtDur(REF.Split_MinGap - REF.Split_GapAdd)} for a Split. Calculated as a standard duty.`);
+        r.alerts.push(`The break of ${fmtDur(split.gap)} (check-out ${fmtClock(split.co1)} to 2nd check-in ${fmtClock(split.ci2)}) is too short for a split duty: ` +
+          `it needs ${fmtDur(REF.Break_MinGap)} for a Break or ${fmtDur(REF.Split_MinGap)} for a Split (on-block to off-block ${fmtDur(REF.Break_MinGap + REF.Split_CheckOut + REF.Split_Report2)} / ${fmtDur(REF.Split_MinGap + REF.Split_CheckOut + REF.Split_Report2)}). Calculated as a standard duty.`);
       }
     }
     r.dutyType = r.splitValid ? 'split' : r.dutyTypeAsked === 'ext' ? 'ext' : 'std';
+    // Split duty: at most 2 legs after the break (Positioning not counted)
+    r.legsAfterBreak = null;
+    r.splitLegsOver = false;
+    if (r.splitValid) {
+      r.legsAfterBreak = legs.filter((l, j) => j > split.k && l.type !== 'Positioning').length;
+      r.splitLegsOver = r.legsAfterBreak > REF.Split_MaxLegsAfter;
+    }
     r.baseMax = REF.Day_MaxFDP;
     r.sectorDed = sectorDed(r.sectors);
     r.maxFdp = maxFdp(r.localStart, r.localEnd, r.sectors, r.ext);
@@ -561,7 +610,13 @@
     }
     r.marginNoExt = Math.floor(r.baseMax - r.woclDed - r.sectorDed + 1e-9) - r.fdp;
 
-    const need = restNeed(r.duty, r.hb, r.ext, r.tzr, r.maxTz);
+    // Rest added after an extension: typed (+2:00 / +4:00), or worked out from the rest before this duty in computeChain
+    const xr = String(day.extRest == null ? '' : day.extRest).trim();
+    r.extRestAuto = xr !== '2' && xr !== '4';
+    r.extRestAdd = xr === '2' ? REF.Ext_RestAdd : xr === '4' ? REF.Ext_RestAdd_NoCP
+      : Number.isFinite(day._extRestAuto) ? day._extRestAuto : REF.Ext_RestAdd_NoCP;
+    r.extRestWhy = day._extRestWhy || (r.extRestAuto ? 'no rest before this duty in the chain' : 'set by hand');
+    const need = restNeed(r.duty, r.hb, r.ext, r.tzr, r.maxTz, r.extRestAdd);
     if (typeof need === 'string') {
       r.restError = need;
       r.warnings.push('TZR applies at homebase: enter Max TZ crossed to get the rest.');
@@ -580,9 +635,25 @@
 
   /* ---------- the chain: links each duty's rest to the next check-in ---------- */
 
+  // Was the rest before duty i at least minimum rest + CP? (null when there is no duty before it)
+  const fullCpBefore = (out, i) => {
+    const p = i > 0 ? out[i - 1] : null;
+    return p && p.complete && p.buffer != null ? p.buffer >= 0 : null;
+  };
   function computeChain(days, est) {
     const out = days.map(d => computeDuty(d, est));
-    out.forEach((r, i) => {
+    out.forEach((r0, i) => {
+      // extension rest: +2:00 after full CP rest the duty before, otherwise +4:00
+      if (r0.complete && r0.ext && r0.extRestAuto) {
+        const full = fullCpBefore(out, i);
+        if (full !== null) {
+          out[i] = computeDuty(Object.assign({}, days[i], {
+            _extRestAuto: full ? REF.Ext_RestAdd : REF.Ext_RestAdd_NoCP,
+            _extRestWhy: full ? 'full CP rest before this duty' : 'no full CP rest before this duty'
+          }), est);
+        }
+      }
+      const r = out[i];
       const next = out[i + 1];
       r.depType = next ? (next.firstType || 'PAX') : (days[i].nextType || 'PAX');   // AA
       r.depFromNext = !!next;
@@ -600,7 +671,7 @@
           r.restAvailable = r.schedCi - r.co;
         }
       }
-      if (r.complete) r.status = status(r.fdp, r.maxFdp, r.buffer == null ? null : r.buffer, r.splitValid ? r.dpMargin : null, r.sectorsOver);
+      if (r.complete) r.status = status(r.fdp, r.maxFdp, r.buffer == null ? null : r.buffer, r.splitValid ? r.dpMargin : null, r.sectorsOver || r.splitLegsOver);
     });
     return out;
   }
@@ -616,6 +687,10 @@
   function latestOnBlocks(days, i, est) {
     // day i only depends on itself and the next check-in, so only those two are worked out
     const pair = days.slice(i, i + 2);
+    if (i > 0) {
+      const self = computeChain(days.slice(i - 1, i + 1), est)[1];
+      if (self && self.ext && self.extRestAuto) pair[0] = Object.assign({}, pair[0], { _extRestAuto: self.extRestAdd, _extRestWhy: self.extRestWhy });
+    }
     const base = computeChain(pair, est)[0];
     if (!base || !base.complete) return null;
     const lastJ = days[i].legs.length - 1;

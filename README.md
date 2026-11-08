@@ -42,8 +42,12 @@ one before it is read as the next day (flagged when a turnaround comes out over 
   that moves with the departure.
 - Sectors do not count Positioning legs.
 - Extended FDP leg limit: 5 sectors, 4 with up to 2:00 WOCL overlap, 2 with more.
-- Split duty with a break that is too short: the page asks whether to move the next leg to the shortest
-  Split or Break; nothing moves on its own.
+- Split duty: the break runs from check-out (on-block + 0:15) to the 2nd check-in (off-block − 0:30, every
+  leg type) and must be 2:00 for a Break or 3:00 for a Split; at most 2 legs after it (Positioning not counted).
+  If the break is too short, the page asks whether to move the next leg; nothing moves on its own.
+- Rest after an extension: +2:00 when the crew had full company-policy rest before the duty, otherwise +4:00.
+  The page asks when Extension is chosen, or works it out from the rest before.
+- WOCL time zone: about 50 zones to choose from; pick the zone the crew is acclimatised to.
 - Max FDP is rounded down to the whole minute; rest uses real dates instead of the ±12 h clock rule.
 
 ## Deploy

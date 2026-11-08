@@ -380,11 +380,13 @@
           <input class="field w-time" id="d${i}-ci2" data-day="${i}" data-field="ci2" value="${esc(d.ci2 || '')}" inputmode="numeric" maxlength="5" autocomplete="off"><span class="tz-hint" data-out="tzh-${i}-ci2"></span></label>
         <div class="inp"><span>2nd check-in is</span>
           <span class="seg ci2-mode" role="group" aria-label="2nd check-in behaviour (all days)">
-            <button type="button" data-ci2mode="locked" id="ci2m-locked-${i}" aria-pressed="${state.ci2Mode === 'locked'}" title="2nd check-in = off-block of the leg after the break − report time. Moving the leg moves the check-in.">Locked</button><button type="button" data-ci2mode="typed" id="ci2m-typed-${i}" aria-pressed="${state.ci2Mode === 'typed'}" title="2nd check-in is its own time, as in the Excel. Moving the leg leaves it where it is.">Typed</button>
+            <button type="button" data-ci2mode="locked" id="ci2m-locked-${i}" aria-pressed="${state.ci2Mode === 'locked'}" title="2nd check-in = off-block of the leg after the break − 0:30 (every leg type). Moving the leg moves the check-in.">Locked</button><button type="button" data-ci2mode="typed" id="ci2m-typed-${i}" aria-pressed="${state.ci2Mode === 'typed'}" title="2nd check-in is its own time, as in the Excel. Moving the leg leaves it where it is.">Typed</button>
           </span></div>
       </div>`;
   }
 
+  // +5:30, -4, +0
+  const offTxt = h => { const m = Math.round(Math.abs(h) * 60); return (h < 0 ? '−' : '+') + Math.floor(m / 60) + (m % 60 ? ':' + String(m % 60).padStart(2, '0') : ''); };
   function dayCard(i, d, isLast) {
     const nextVal = isLast ? d.nextCi : state.days[i + 1].ci;
     return `
@@ -413,7 +415,7 @@
           ${isLast ? `<label class="inp"><span>Next departure type <span class="xl">AA</span></span>
             <select class="field w-sel" id="d${i}-nexttype" data-day="${i}" data-field="nextType">${R.DEP_TYPES.map(t => opt(t, d.nextType)).join('')}</select></label>` : ''}
           <label class="inp"><span>WOCL TZ <span class="xl">G</span></span>
-            <select class="field w-zone" id="d${i}-wocltz" data-day="${i}" data-field="woclTz" title="Auto uses CET in winter and CEST in summer, from the duty's date">${opt('AUTO', d.woclTz || 'AUTO', 'Auto (CET / CEST)')}${R.TZ_ZONES.map(z => opt(z.zone, d.woclTz, `${z.zone} (UTC${z.offset >= 0 ? '+' : ''}${z.offset})`)).join('')}</select></label>
+            <select class="field w-zone" id="d${i}-wocltz" data-day="${i}" data-field="woclTz" title="Auto uses CET in winter and CEST in summer, from the duty's date">${opt('AUTO', d.woclTz || 'AUTO', 'Auto (CET / CEST)')}${R.TZ_ZONES.map(z => opt(z.zone, d.woclTz, `${z.zone} (UTC${offTxt(z.offset)}) ${z.note}`)).join('')}</select></label>
           <label class="inp"><span>Max TZ crossed <span class="xl">AF</span></span>
             <input class="field w-num" id="d${i}-maxtz" data-day="${i}" data-field="maxTz" value="${esc(d.maxTz)}" inputmode="decimal" maxlength="4" autocomplete="off" placeholder="-"></label>
           <div class="switches">
@@ -425,6 +427,10 @@
             <select class="field w-sel" id="d${i}-dtype" data-day="${i}" data-field="dutyType">
               ${opt('std', d.dutyType, 'Standard')}${opt('ext', d.dutyType, 'Extension')}${opt('split', d.dutyType, 'Split duty')}
             </select></label>
+          ${d.dutyType === 'ext' ? `<label class="inp"><span>Rest after extension</span>
+            <select class="field w-sel" id="d${i}-extrest" data-day="${i}" data-field="extRest" title="+2:00 when the crew had full company-policy rest before this duty, otherwise +4:00">
+              ${opt('', d.extRest || '', 'Auto (from the rest before)')}${opt('2', d.extRest, '+2:00 (full CP rest before)')}${opt('4', d.extRest, '+4:00')}
+            </select><span class="tz-hint" data-out="extrest-${i}"></span></label>` : ''}
           ${d.dutyType === 'split' ? splitInputs(i, d) : ''}
         </div>
 
@@ -486,8 +492,8 @@
   function headHTML(r) {
     if (!r.complete) return `<span class="pill">Incomplete</span>`;
     // FDP: used against Max FDP
-    const fTone = r.fdp > r.maxFdp || r.sectorsOver ? 'tone-bad' : r.margin < R.REF.Watch_Threshold ? 'tone-watch' : 'tone-ok';
-    const fText = r.fdp > r.maxFdp ? 'Exceeds' : r.sectorsOver ? 'Too many legs' : fTone === 'tone-watch' ? 'Observe' : 'OK';
+    const fTone = r.fdp > r.maxFdp || r.sectorsOver || r.splitLegsOver ? 'tone-bad' : r.margin < R.REF.Watch_Threshold ? 'tone-watch' : 'tone-ok';
+    const fText = r.fdp > r.maxFdp ? 'Exceeds' : r.sectorsOver || r.splitLegsOver ? 'Too many legs' : fTone === 'tone-watch' ? 'Observe' : 'OK';
     let html = meterHTML('FDP', dur(r.fdp), dur(r.maxFdp), r.fdp / r.maxFdp * 100, fTone, fText,
       `FDP ${dur(r.fdp)} of ${dur(r.maxFdp)} Max FDP (${signed(r.margin)})${r.sectorsOver ? ` · ${r.sectors} legs, max ${r.sectorLimit} on this extended FDP` : ''}`);
     // DP (split duty): duty against Max DP
@@ -506,7 +512,7 @@
         const rTone = pillTone(r.buffer);
         html += meterHTML('Rest', dur(r.restAvailable), needTxt, need ? r.restAvailable / need * 100 : 100, rTone,
           r.buffer < 0 ? 'Short' : rTone === 'tone-watch' ? 'Observe' : 'OK',
-          `Rest ${dur(r.restAvailable)} until the next check-in · ${dur(r.restNeed)} minimum${r.cp ? ' + ' + dur(r.cp) + ' CP' : ''} required (${signed(r.buffer)})`);
+          `Rest ${dur(r.restAvailable)} until the next check-in · ${dur(r.restNeed)} minimum${r.ext ? ' (incl. +' + dur(r.extRestAdd) + ' after the extension)' : ''}${r.cp ? ' + ' + dur(r.cp) + ' CP' : ''} required (${signed(r.buffer)})`);
       } else {
         html += meterHTML('Rest', '- - -', needTxt, 0, '', 'No next duty', `Required rest ${needTxt}. Set the next check-in to check it.`);
       }
@@ -525,8 +531,9 @@
       : `<span class="pill tone-bad">Too short</span> <span class="muted">standard duty</span>`;
     return `<section class="calc-group split-group"><h3>Split duty</h3><dl>
       ${row('Type', typeVal)}
-      ${row('Break', `<span class="${r.splitValid ? '' : 'tone-bad'}">${dur(sp.gap)}</span> <span class="muted">${vt(sp.ob1, r, arrApt(r, sp.k))}–${vt(sp.ci2, r, arrApt(r, sp.k))}</span>`)}
-      ${row('Break counted <span class="muted">+0:30</span>', dur(sp.counted))}
+      ${row('Break <span class="muted">CO to 2nd CI</span>', `<span class="${r.splitValid ? '' : 'tone-bad'}">${dur(sp.gap)}</span> <span class="muted">${vt(sp.co1, r, arrApt(r, sp.k))}–${vt(sp.ci2, r, arrApt(r, sp.k))}</span>`)}
+      ${row('On-block to off-block', dur(sp.ground))}
+      ${r.legsAfterBreak != null ? row('Legs after the break', `<span class="${r.splitLegsOver ? 'tone-bad' : ''}">${r.legsAfterBreak}</span> <span class="muted">max ${R.REF.Split_MaxLegsAfter}</span>`) : ''}
       ${row('2nd check-in', clock(sp.ci2, r.dateAbs, r, arrApt(r, sp.k)))}
       ${r.splitValid ? row('1st FDP', dur(r.fdp1)) + row('2nd FDP', dur(r.fdp2)) : ''}
       ${r.splitValid ? row('Max DP', dur(r.maxDp)) + row('DP margin', `<span class="buf ${pillTone(r.dpMargin)}">${signed(r.dpMargin)}</span>`) : ''}
@@ -565,7 +572,7 @@
 
   // Chain-table cells you can type in: column key -> day field
   const TABLE_INPUTS = { ci: 'ci', on: 'lastOn', sectors: 'sectors', ext: 'dutyType', woclTz: 'woclTz', hb: 'hb', depType: 'nextType', schedCi: 'nextCi' };
-  const zoneOptions = cur => opt('AUTO', cur || 'AUTO', 'Auto') + R.TZ_ZONES.map(z => opt(z.zone, cur, z.zone)).join('');
+  const zoneOptions = cur => opt('AUTO', cur || 'AUTO', 'Auto') + R.TZ_ZONES.map(z => opt(z.zone, cur, `${z.zone} (UTC${offTxt(z.offset)})`)).join('');
   // departure type of the next duty: leg 1 of the next day, or the last day's own "next departure type"
   const nextDepType = i => i < state.days.length - 1 ? ((state.days[i + 1].legs[0] || {}).type || 'PAX') : (state.days[i].nextType || 'PAX');
 
@@ -770,7 +777,7 @@
         if (sp && j === sp.k + 1) {
           // the break between the two parts, the 2nd report, and the 2nd check-in knob
           const ok = r.splitValid;
-          g += `<div class="ct-break${ok ? '' : ' bad'}" style="left:${X(sp.ob1)}px;width:${W(sp.ob1, sp.ci2)}px" title="${ok ? esc(r.breakType) : 'Break too short'} ${dur(sp.gap)} (counted ${dur(sp.counted)})">${(sp.ci2 - sp.ob1) * ppm < 96 ? '' : `<span class="ct-chip"><small>${ok ? esc(r.breakType) : 'Break'}</small><b>${dur(sp.gap)}</b><em>${ok ? 'DP ' + dur(r.maxDp) : 'too short'}</em></span>`}</div>`;
+          g += `<div class="ct-break${ok ? '' : ' bad'}" style="left:${X(sp.ob1)}px;width:${W(sp.ob1, sp.ci2)}px" title="${ok ? esc(r.breakType) : 'Break too short'} ${dur(sp.gap)} (check-out to 2nd check-in; on-block to off-block ${dur(sp.ground)})">${(sp.ci2 - sp.ob1) * ppm < 96 ? '' : `<span class="ct-chip"><small>${ok ? esc(r.breakType) : 'Break'}</small><b>${dur(sp.gap)}</b><em>${ok ? 'DP ' + dur(r.maxDp) : 'too short'}</em></span>`}</div>`;
           g += `<button type="button" class="ct-seg ct-report" data-rep-edit="ci2" data-day="${i}" style="left:${X(sp.ci2)}px;width:${W(sp.ci2, t.off)}px" title="2nd report ${dur(t.off - sp.ci2)} · 2nd check-in ${vtz(sp.ci2, r, t.from)}. Click to change it." aria-label="Day ${i + 1} 2nd check-in: click to change"></button>`;
           g += handle('ci2', i, j, sp.ci2, `Day ${i + 1} 2nd check-in`);
         } else if (j > 0 && t.ground != null) {
@@ -956,12 +963,12 @@
     if (kind === 'on' && r.splitValid) out.push({ t: r.ci + r.maxDp - r.checkOut, label: 'Max DP', strong: true });
     const sp = r.split;
     if (sp && sp.ob1 != null) {
-      const shortest = (min, name) => out.push({ t: sp.ob1 + min - R.REF.Split_GapAdd, label: name, strong: true });
+      const shortest = (min, name) => out.push({ t: sp.ob1 + R.REF.Split_CheckOut + min, label: name, strong: true });
       if (kind === 'ci2') { shortest(R.REF.Split_MinGap, 'Shortest Split'); shortest(R.REF.Break_MinGap, 'Shortest Break'); }
       if ((kind === 'off' || kind === 'leg') && j === sp.k + 1) {
-        const rp = R.depOffset(state.days[i].legs[j].type);
-        out.push({ t: sp.ob1 + R.REF.Split_MinGap - R.REF.Split_GapAdd + rp, label: 'Shortest Split', strong: true });
-        out.push({ t: sp.ob1 + R.REF.Break_MinGap - R.REF.Split_GapAdd + rp, label: 'Shortest Break', strong: true });
+        const rp = R.REF.Split_CheckOut + R.REF.Split_Report2;
+        out.push({ t: sp.ob1 + R.REF.Split_MinGap + rp, label: 'Shortest Split', strong: true });
+        out.push({ t: sp.ob1 + R.REF.Break_MinGap + rp, label: 'Shortest Break', strong: true });
       }
     }
     if (kind === 'on' && j === state.days[i].legs.length - 1 && r.lob) {
@@ -1301,8 +1308,8 @@
     if (!r || !r.complete || !r.split || r.split.gap == null || r.splitValid) return;
     const sp = r.split, k = sp.k, nxt = day.legs[k + 1], t2 = r.legTimes[k + 1];
     if (!nxt || !t2 || t2.off == null) return;
-    const rep = R.depOffset(nxt.type), apt = depApt(r, k + 1);
-    const target = min => sp.ob1 + (min - R.REF.Split_GapAdd) + rep;   // off-block that gives exactly that break
+    const apt = depApt(r, k + 1);
+    const target = min => sp.ob1 + R.REF.Split_CheckOut + min + R.REF.Split_Report2;   // off-block that gives exactly that break
     const move = off => {
       const delta = off - t2.off;
       pushHistory();
@@ -1324,12 +1331,26 @@
     const later = day.legs.length > k + 3 ? ` Legs ${k + 3}–${day.legs.length} move by the same amount.`
       : day.legs.length === k + 3 ? ` Leg ${k + 3} moves by the same amount.` : '';
     askDialog(`Day ${i + 1}: break too short`,
-      `<p>The break after leg ${k + 1} is <b>${dur(sp.gap)}</b> (on-block ${vtz(sp.ob1, r, arrApt(r, k))} to 2nd check-in ${vtz(sp.ci2, r, arrApt(r, k))}).
-        A Break needs <b>${dur(R.REF.Break_MinGap - R.REF.Split_GapAdd)}</b> (Max DP ${dur(R.REF.MaxDP_Break)}), a Split <b>${dur(R.REF.Split_MinGap - R.REF.Split_GapAdd)}</b> (Max DP ${dur(R.REF.MaxDP_Split)}).</p>
+      `<p>The break after leg ${k + 1} is <b>${dur(sp.gap)}</b> (check-out ${vtz(sp.co1, r, arrApt(r, k))} to 2nd check-in ${vtz(sp.ci2, r, arrApt(r, k))}).
+        A Break needs <b>${dur(R.REF.Break_MinGap)}</b> (Max DP ${dur(R.REF.MaxDP_Break)}), a Split <b>${dur(R.REF.Split_MinGap)}</b> (Max DP ${dur(R.REF.MaxDP_Split)}), not counting the 0:15 check-out and the 0:30 check-in.</p>
        <p>Move leg ${k + 2} (${esc(legCodes(nxt))}) later?${later} If you keep the times, the day is calculated as a standard duty and listed under Violations.</p>`,
       [opt2('Split', R.REF.Split_MinGap), opt2('Break', R.REF.Break_MinGap),
        { label: 'Back to standard duty', run: () => { pushHistory(); day.dutyType = 'std'; day.ci2 = ''; save(); renderChain(); } },
        { label: 'Keep the times' }]);
+  }
+  // After Extension is chosen: ask whether the rest afterwards gets +2:00 (full CP rest before) or +4:00
+  function promptExtRest(i) {
+    const day = state.days[i], prev = i > 0 ? lastResults[i - 1] : null;
+    const full = prev && prev.complete && prev.buffer != null ? prev.buffer >= 0 : null;
+    const before = prev && prev.restAvailable != null && prev.eciApplied != null
+      ? `<p>Rest before this duty: <b>${dur(prev.restAvailable)}</b> available, <b>${dur(prev.eciApplied - prev.co)}</b> required${prev.cp ? ` incl. ${dur(prev.cp)} CP` : ''}: ${full ? 'full company-policy rest was given.' : '<b>not</b> the full company-policy rest.'}</p>`
+      : '<p>There is no duty before this one in the chain, so the page cannot tell whether the crew had full company-policy rest.</p>';
+    const set = v => () => { pushHistory(); day.extRest = v; save(); renderChain(); };
+    askDialog(`Day ${i + 1}: rest after the extension`,
+      `<p>After an extended FDP the minimum rest is increased by <b>4:00</b>, or by <b>2:00</b> if the crew had full company-policy rest before this duty.</p>${before}`,
+      [{ label: '+2:00', hint: 'full CP rest before', primary: full === true, run: set('2') },
+       { label: '+4:00', hint: 'no full CP rest before', primary: full !== true, run: set('4') },
+       { label: 'Decide from the chain', hint: full === null ? 'now +4:00' : full ? 'now +2:00' : 'now +4:00', run: set('') }]);
   }
   let menuLeg = null;   // the flight whose menu is open: Ctrl+V reads a screenshot into it
   let menuAdd = null;   // the day whose "+" menu is open: Ctrl+V adds the flights read to it
@@ -1339,7 +1360,7 @@
     const change = fn => { pushHistory(); fn(); save(); renderChain(); };
     const isBrk = day.dutyType === 'split' && +day.breakAfter === j;
     const sp = j < n - 1 && !isBrk ? splitPreview(i, j) : null;
-    const minBreak = R.REF.Break_MinGap - R.REF.Split_GapAdd;
+    const minBreak = R.REF.Break_MinGap;
     const splitHint = !sp ? '' : sp.valid ? `${sp.type} ${dur(sp.gap)}` : `too short: ${dur(sp.gap)} < ${dur(minBreak)}`;
     const items = [
       { head: `Day ${i + 1} · Leg ${j + 1} <span>${esc(legCodes(l))} · ${vtz(t.off, lastResults[i], t.from)} – ${vtz(t.on, lastResults[i], t.to)}</span>` },
@@ -1930,10 +1951,11 @@
         ci2El.classList.toggle('locked', !!(sp && sp.locked && !sp.ci2Custom));
         ci2El.classList.toggle('custom', !!(sp && sp.ci2Custom));
       }
+      setOut(`extrest-${i}`, r.complete && r.ext ? `${r.extRestAuto ? 'now ' : ''}+${dur(r.extRestAdd)}${r.extRestAuto ? ': ' + esc(r.extRestWhy) : ''}` : '');
       const leg2 = sp ? day.legs[sp.k + 1] : null;
       setOut(`ci2lock-${i}`, !sp || sp.ci2 == null ? ''
         : sp.ci2Custom ? `custom · report ${dur(sp.report)} <button type="button" class="link-btn reset-ci" data-act="ci2-reset" data-day="${i}" title="Back to the standard report time">Reset</button>`
-        : sp.locked ? `${LOCK_SVG} leg ${sp.k + 2} − ${dur(R.depOffset(leg2.type))}`
+        : sp.locked ? `${LOCK_SVG} leg ${sp.k + 2} − ${dur(R.REF.Split_Report2)}`
         : sp.ci2Auto ? 'est.' : `report ${dur(sp.report)}`);
       day.legs.forEach((l, j) => {
         const lh = byId(`lh-${i}-${j}`);
@@ -2012,6 +2034,8 @@
       if (r.splitValid && r.dpMargin < 0) add('bad', 'Max DP exceeded', `${r.breakType} duty: duty period ${dur(r.duty)} against Max DP ${dur(r.maxDp)}: over by ${dur(-r.dpMargin)}.`);
       if (r.sectorsOver) add('bad', 'Too many legs (extension)',
         `${r.sectors} legs on an extended FDP with ${dur(r.woclOverlap)} WOCL overlap: max ${r.sectorLimit} (${R.REF.Ext_MaxSectors} without WOCL, ${R.REF.Ext_MaxSectors_WOCL} up to ${dur(R.REF.Ext_WOCL_Limit)}, ${R.REF.Ext_MaxSectors_WOCL2} above).`);
+      if (r.splitLegsOver) add('bad', 'Too many legs after the break',
+        `${r.legsAfterBreak} legs after the ${r.breakType.toLowerCase()} (Positioning not counted): max ${R.REF.Split_MaxLegsAfter}.`, r.split.k + 1);
       if (r.buffer != null && r.buffer < 0) {
         const place = ((day.legs[day.legs.length - 1] || {}).to || '').toUpperCase();
         add('bad', 'Minimum rest short', `Rest${place ? ' at ' + place : ''} after Day ${i + 1}: ${dur(r.restAvailable)} available, ${dur(r.eciApplied - r.co)} required${r.cp ? ' (incl. ' + dur(r.cp) + ' CP)' : ''}. Short by ${dur(-r.buffer)}.`);
@@ -2102,7 +2126,7 @@
     if (sp && Number.isFinite(t) && r.legTimes && r.legTimes[sp.k + 1] && r.legTimes[sp.k + 1].off != null && r.legTimes[sp.k].on != null) {
       const lg = day.legs[sp.k + 1], off = r.legTimes[sp.k + 1].off;
       if (!Number.isFinite(R.parseHM(lg.off)) && !Number.isFinite(R.parseHM(lg.turn))) lg.turn = dur(off - r.legTimes[sp.k].on);
-      if (sp.locked && t === R.mod(off - R.depOffset(lg.type))) { day.ci2 = ''; return; }   // the standard time = locked again
+      if (sp.locked && t === R.mod(off - R.REF.Split_Report2)) { day.ci2 = ''; return; }   // the standard time = locked again
     }
     day.ci2 = val;
   }
@@ -2179,6 +2203,7 @@
       save();
       renderChain();
       if (day.dutyType === 'split') promptSplitIfShort(i);
+      if (f === 'dutyType' && val === 'ext') promptExtRest(i);
       return;
     } else {
       day[f] = val;
