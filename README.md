@@ -24,6 +24,7 @@ locally, or use the VS Code "Live Server" extension.
 - **Chain table**: one row per duty, legs underneath. Every input can be edited here.
 - **Chain timeline**: every duty on one time line, with WOCL, Max FDP, rest and latest on-block.
   Drag to change times; click a flight for its type and options, double-click for its day report.
+  Rest the mouse on a day tab for a quick summary (FDP, DP and rest meters, Latest OB); click the tab for the full report.
   "+" at the end of a lane adds a blank leg, or legs read from a screenshot or text.
 - **Day reports**: all inputs per duty, with FDP and Rest meters.
 - **Moving duties**: "Move ▾" on a day report (or right-click a day tab) swaps a duty with the day before or
@@ -31,7 +32,12 @@ locally, or use the VS Code "Live Server" extension.
 - **Violations** (right side): every limit broken in the chain, plus a Watch list. Click to open the day.
 - **Screenshots**: Ctrl+V works anywhere on the page: into a flight with its dropdown open, after the
   last leg with the "+" menu open, otherwise into the day you are in. "Read schedule" at the top also
-  takes files and text. Times are read as UTC.
+  takes files and text. Times are read as UTC. If the AI pairs the times so that legs overlap, the page puts the
+  airport/time labels in time order and pairs them again, and says so.
+
+Each "Day" is one duty, not one calendar day: two duties can share a date when a full rest fits between them.
+"+ Add day" starts the new duty at the earliest legal check-in, and a schedule read from a screenshot or text is
+split into separate duties wherever a ground time is long enough for rest (10:45 or more).
 
 Typed times are always UTC; the UTC / Local switch only changes what is shown. A time earlier than the
 one before it is read as the next day (flagged when a turnaround comes out over 12 hours).

@@ -1192,6 +1192,78 @@
     (target.closest('.legs-wrap') || target).scrollIntoView({ behavior: 'smooth', block: j != null ? 'center' : 'start' });
     if (j != null) target.focus({ preventScroll: true });
   }
+  // A new duty after the last one, starting at the earliest legal check-in (min rest + CP): that can be the same date
+  function addDutyAfterLast() {
+    const lastI = state.days.length - 1;
+    const last = state.days[lastI], res = lastResults[lastI];
+    const lastLeg = last.legs[last.legs.length - 1];
+    const ci = res && res.eciApplied != null ? Math.ceil(res.eciApplied / 5) * 5 : null;
+    const type = last.nextType || 'PAX';
+    const nd = { ...dutyDefaults(), woclTz: last.woclTz, legs: [leg(type, lastLeg ? lastLeg.to : '', '', '', '')] };
+    if (ci != null) {
+      nd.date = new Date(Math.floor(ci / R.DAY) * R.DAY * 60000).toISOString().slice(0, 10);
+      nd.ci = hm(ci);
+      nd.legs[0].on = hm(ci + R.depOffset(type) + 60);
+    } else {
+      nd.date = last.date ? addDays(last.date, 1) : todayIso();
+    }
+    last.nextCi = '';
+    state.days.push(nd);
+    activeDay = state.days.length - 1;
+    tlFitPending = true;
+  }
+
+  /* ---------- quick summary on hovering a day tab ---------- */
+  let peekTimer = 0, peekDay = null;
+  function peekHTML(i) {
+    const r = lastResults[i], day = state.days[i];
+    if (!r) return '';
+    const codes = day.legs.length ? day.legs.map(l => (l.from || '····').toUpperCase()).concat((day.legs[day.legs.length - 1].to || '····').toUpperCase()).join('–') : '';
+    const head = `<div class="peek-head"><b>Day ${i + 1}</b><span class="muted">${esc(day.date || '')}</span><span class="peek-route">${esc(codes)}</span>
+      ${r.complete ? `<span class="pill ${statusTone(r.status)}">${esc(r.status)}</span>` : ''}</div>`;
+    if (!r.complete) return head + `<p class="muted peek-note">Incomplete: ${esc((r.errors[0] || r.warnings[0] || 'add the times'))}</p>`;
+    const L = r.lob && r.lob.binding;
+    const row = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+    const type = r.splitValid ? `${esc(r.breakType)} duty` : r.ext ? 'Extension' : 'Standard';
+    const lob = !L ? '<span class="muted">- - -</span>' : L.none ? '<span class="tone-bad">none</span>' : L.open ? '<span class="muted">no limit</span>'
+      : `${vtz(L.t, r, lastArr(r))} <span class="lob-by">${esc(r.lob.by)}</span> <span class="${L.t < r.on ? 'tone-bad' : L.t - r.on < R.REF.Watch_Threshold ? 'tone-watch' : 'muted'}">${signed(L.t - r.on)}</span>`;
+    return head + `<div class="peek-meters">${headHTML(r)}</div>
+      <dl class="peek-kv">
+        ${row('Duty type', type)}
+        ${row('Check-in', vtz(r.ci, r, firstDep(r)))}
+        ${row('Last on-block', vtz(r.on, r, lastArr(r)))}
+        ${row('Latest OB', lob)}
+        ${row('Sectors', `${r.sectors}${r.sectorLimit != null ? ` <span class="muted">/ max ${r.sectorLimit}</span>` : ''}`)}
+        ${r.splitValid ? row('Break', `${dur(r.gap)} <span class="muted">· ${r.legsAfterBreak} leg${r.legsAfterBreak === 1 ? '' : 's'} after</span>`) : ''}
+        ${r.ext && !r.restError ? row('Rest add', `+${dur(r.extRestAdd)}`) : ''}
+        ${r.woclOverlap ? row('WOCL', `${dur(r.woclOverlap)} <span class="muted">· −${dur(r.woclDed)}</span>`) : ''}
+      </dl>
+      <p class="peek-foot muted">Click the tab for the full report</p>`;
+  }
+  function schedulePeek(tab) {
+    const i = +tab.dataset.day;
+    if (peekDay === i && byId('ct-peek')) return;
+    clearTimeout(peekTimer);
+    peekTimer = setTimeout(() => showPeek(tab, i), 280);
+  }
+  function showPeek(tab, i) {
+    if (!tab.isConnected || drag || (reportDay === i && reportLeg == null)) return;
+    let p = byId('ct-peek');
+    if (!p) { p = document.createElement('div'); p.id = 'ct-peek'; p.className = 'ct-peek'; p.setAttribute('role', 'tooltip'); document.body.appendChild(p); }
+    p.innerHTML = peekHTML(i);
+    peekDay = i;
+    const rc = tab.getBoundingClientRect();
+    const w = p.offsetWidth, h = p.offsetHeight;
+    p.style.left = Math.max(8, Math.min(rc.left, window.innerWidth - w - 8)) + 'px';
+    p.style.top = (rc.bottom + 8 + h <= window.innerHeight - 8 ? rc.bottom + 8 : Math.max(8, rc.top - h - 8)) + 'px';
+  }
+  function hidePeek() {
+    clearTimeout(peekTimer);
+    peekDay = null;
+    const p = byId('ct-peek');
+    if (p) p.remove();
+  }
+
   /* ---------- moving duties between days ----------
      The dates stay with the day numbers: swapping Day 1 and Day 2 moves the legs, check-in and settings,
      and each duty takes the date of the day it moves to. */
@@ -1782,6 +1854,18 @@
     }, { passive: false });
     // linking: the lane under the pointer (or clicked) highlights its day card
     sc.addEventListener('pointerover', e => { const g = e.target.closest('.ct-g'); if (g && !drag) setActiveDay(+g.dataset.lane, false); });
+    // quick summary when the mouse rests on a day tab
+    sc.addEventListener('pointerover', e => {
+      if (e.pointerType !== 'mouse' || drag || pending) return;
+      const tab = e.target.closest('.ct-tab');
+      if (tab) schedulePeek(tab);
+    });
+    sc.addEventListener('pointerout', e => {
+      const tab = e.target.closest('.ct-tab');
+      if (tab && !(e.relatedTarget && (tab.contains(e.relatedTarget) || e.relatedTarget.closest('.ct-peek')))) hidePeek();
+    });
+    sc.addEventListener('pointerdown', hidePeek, true);
+    sc.addEventListener('scroll', hidePeek, { passive: true });
     sc.addEventListener('click', e => {
       if (suppressClick) { suppressClick = false; e.preventDefault(); return; }
       const repBtn = e.target.closest('[data-rep-edit]');
@@ -1790,6 +1874,14 @@
         e.preventDefault(); closeMenu();
         const h = byId(`h-${repBtn.dataset.repEdit}-${repBtn.dataset.day}`);
         if (h) openEditor(h, repBtn);
+        return;
+      }
+      const tabEl = e.target.closest('.ct-tab');
+      if (tabEl && !e.target.closest('input, select, button, label')) {
+        // a click on the day tab (or its "Day n") opens or closes its full report under the lane
+        e.preventDefault(); hidePeek(); closeMenu();
+        const d = +tabEl.dataset.day;
+        if (reportDay === d && reportLeg == null) closeReport(); else openReport(d, null);
         return;
       }
       const legBtn = e.target.closest('[data-goto-leg]');
@@ -2371,6 +2463,8 @@
       legs.push(leg('PAX', prev ? prev.to : '', ''));
     } else if (act === 'del-leg') {
       state.days[i].legs.splice(+btn.dataset.leg, 1);
+    } else if (act === 'add-day' && lastResults[state.days.length - 1] && lastResults[state.days.length - 1].eciApplied != null && !String(state.days[state.days.length - 1].nextCi || '').trim()) {
+      addDutyAfterLast();
     } else if (act === 'add-day') {
       const last = state.days[state.days.length - 1];
       const lastLeg = last ? last.legs[last.legs.length - 1] : null;
@@ -2501,24 +2595,7 @@
       menuAdd = i;
       return;
     } else if (act === 'tl-add-day') {
-      // a new duty that starts at the earliest legal check-in after the last one
-      const lastI = state.days.length - 1;
-      const last = state.days[lastI], res = lastResults[lastI];
-      const lastLeg = last.legs[last.legs.length - 1];
-      const ci = res && res.eciApplied != null ? Math.ceil(res.eciApplied / 5) * 5 : null;
-      const type = last.nextType || 'PAX';
-      const nd = { ...dutyDefaults(), woclTz: last.woclTz, legs: [leg(type, lastLeg ? lastLeg.to : '', '', '', '')] };
-      if (ci != null) {
-        nd.date = new Date(Math.floor(ci / R.DAY) * R.DAY * 60000).toISOString().slice(0, 10);
-        nd.ci = hm(ci);
-        nd.legs[0].on = hm(ci + R.depOffset(type) + 60);
-      } else {
-        nd.date = last.date ? addDays(last.date, 1) : todayIso();
-      }
-      last.nextCi = '';
-      state.days.push(nd);
-      activeDay = state.days.length - 1;
-      tlFitPending = true;
+      addDutyAfterLast();
     } else if (act === 'tl-zoom-in' || act === 'tl-zoom-out') {
       const k = TL_SCALES.indexOf(tlScale) + (act === 'tl-zoom-in' ? 1 : -1);
       tlScale = TL_SCALES[Math.max(0, Math.min(TL_SCALES.length - 1, k))];
@@ -2697,6 +2774,59 @@
     })).filter(r => r.from || r.to);
   }
 
+  /* The AI sometimes pairs the labels of neighbouring bars wrongly (a departure taken from the next bar),
+     which makes legs overlap. Legs can never overlap, so when the read legs do, they are rebuilt:
+     every airport + time label is put in time order and paired again (departure, arrival, departure, …).
+     The version with fewer problems is kept. Works per date; a duty over midnight is handled by starting
+     the day at the longest gap. */
+  function legProblems(legs) {
+    let n = 0;
+    legs.forEach((l, k) => {
+      const off = R.parseHM(l.off), on = R.parseHM(l.on);
+      if (Number.isFinite(off) && Number.isFinite(on) && R.mod(on - off) > 16 * 60) n++;        // arrives "before" it departs
+      const p = legs[k - 1];
+      if (p) {
+        const pOn = R.parseHM(p.on);
+        if (Number.isFinite(pOn) && Number.isFinite(off) && R.mod(off - pOn) > 16 * 60) n++;    // departs before the last one lands
+        if (p.to && l.from && p.to !== l.from) n++;                                             // route gap
+      }
+    });
+    return n;
+  }
+  function rebuildLegs(legs) {
+    const ev = [];
+    legs.forEach(l => {
+      if (l.from && Number.isFinite(R.parseHM(l.off))) ev.push({ apt: l.from, t: R.parseHM(l.off) });
+      if (l.to && Number.isFinite(R.parseHM(l.on))) ev.push({ apt: l.to, t: R.parseHM(l.on) });
+    });
+    if (ev.length !== legs.length * 2) return null;   // only when every leg has both ends
+    ev.sort((a, b) => a.t - b.t);
+    // a duty can run over midnight: start after the longest gap of the 24-hour circle
+    let start = 0, gap = -1;
+    ev.forEach((e, k) => { const g = R.mod(e.t - ev[(k - 1 + ev.length) % ev.length].t) || (ev.length === 1 ? 1440 : 0); if (g > gap) { gap = g; start = k; } });
+    const ord = ev.slice(start).concat(ev.slice(0, start));
+    const out = [];
+    for (let k = 0; k < ord.length; k += 2) {
+      const dep = ord[k], arr = ord[k + 1];
+      const src = legs.find(l => l.from === dep.apt && R.parseHM(l.off) === dep.t) || legs.find(l => l.to === arr.apt && R.parseHM(l.on) === arr.t) || legs[0];
+      out.push(Object.assign({}, src, { from: dep.apt, to: arr.apt, off: hm(dep.t), on: hm(arr.t) }));
+    }
+    return out;
+  }
+  function fixLegOrder(rows) {
+    const groups = [];
+    rows.forEach(r => { const g = groups.find(x => x.date === (r.date || '')); if (g) g.rows.push(r); else groups.push({ date: r.date || '', rows: [r] }); });
+    let changed = false;
+    const out = [];
+    groups.forEach(g => {
+      const before = legProblems(g.rows);
+      const rebuilt = before ? rebuildLegs(g.rows) : null;
+      if (rebuilt && legProblems(rebuilt) < before) { out.push(...rebuilt); changed = true; } else out.push(...g.rows);
+    });
+    out.reordered = changed;
+    return out;
+  }
+
   // shrink a picture before sending it (faster, and well inside the size limit)
   function imageToDataUrl(file) {
     return new Promise((resolve, reject) => {
@@ -2731,9 +2861,38 @@
         : 'Reading screenshots needs the AI on your Cloudflare website, which this page cannot reach. You can paste the schedule as text instead.');
     } finally { clearTimeout(timer); }
     if (!res.ok || !data || !data.ok) throw new Error((data && data.error) || `The reader answered ${res.status}.`);
-    const rows = rowsFromAi(data.legs);
+    const rows = fixLegOrder(rowsFromAi(data.legs));
     rows.localTimes = String(data.times || '').toUpperCase() === 'LT';   // the screenshot says its times are local
     return rows;
+  }
+
+  /* Read flights → duties. Flights are grouped by date, and a group is split again wherever the ground time is
+     long enough for the shortest legal rest (10:00 away + 0:15 check-out + 0:30 report = 10:45): one date can
+     hold two duties with a full rest between them. `shift` = days after the group's date the duty starts. */
+  const REST_SPLIT = R.REF.Rest_Away + R.REF.CheckOut + R.REF.Dep_Ferry;
+  let lastRestSplits = [];
+  function splitByRest(rows) {
+    const byDate = [];
+    rows.forEach(r => { const g = byDate.find(x => x.date === (r.date || '')); if (g) g.rows.push(r); else byDate.push({ date: r.date || '', rows: [r] }); });
+    const out = [];
+    lastRestSplits = [];
+    byDate.forEach(g => {
+      let prev = null, cur = null;
+      g.rows.forEach(r => {
+        const roll = t => { const tod = R.parseHM(t); if (!Number.isFinite(tod)) return null; let a = tod; while (prev != null && a < prev) a += R.DAY; return a; };
+        const off = roll(r.off);
+        if (cur && off != null && cur.lastOn != null && off - cur.lastOn >= REST_SPLIT) {
+          lastRestSplits.push(off - cur.lastOn);
+          cur = null;
+        }
+        if (!cur) { cur = { date: g.date, rows: [], shift: off != null ? Math.floor(off / R.DAY) : (prev != null ? Math.floor(prev / R.DAY) : 0), lastOn: null }; out.push(cur); }
+        cur.rows.push(r);
+        if (off != null) prev = off;
+        const on = roll(r.on);
+        if (on != null) { prev = on; cur.lastOn = on; }
+      });
+    });
+    return out;
   }
 
   // Put read flights into day `target` (its legs are replaced) or 'new' (new days at the end).
@@ -2744,10 +2903,9 @@
     if (!rows.length) return null;
     pushHistory();
     const isoOf = a => new Date(Math.floor(a / R.DAY) * R.DAY * 60000).toISOString().slice(0, 10);
-    const groups = [];
-    rows.forEach(r => { const g = groups.find(x => x.date === (r.date || '')); if (g) g.rows.push(r); else groups.push({ date: r.date || '', rows: [r] }); });
+    const groups = splitByRest(rows);
     const build = (g, fallbackDate) => {
-      const date = g.date || fallbackDate || todayIso();
+      const date = addDays(g.date || fallbackDate || todayIso(), g.shift || 0);
       const base = R.dateToAbs(date);
       let prev = null, firstOff = null;
       const legs = g.rows.map((r, k) => {
@@ -2785,7 +2943,7 @@
     } else if (target === 'new') {
       const last = state.days[state.days.length - 1];
       groups.forEach((g, gi) => {
-        const out = build(g, last && last.date ? addDays(last.date, gi + 1) : todayIso());
+        const out = build(g, last && last.date ? addDays(last.date, 1) : todayIso());
         state.days.push({ ...dutyDefaults(), woclTz: last ? last.woclTz : R.REF.Default_TZ, date: out.date, legs: out.legs });
         touched.push(state.days.length - 1);
       });
@@ -2793,7 +2951,7 @@
     } else {
       const i = +target, day = state.days[i];
       groups.forEach((g, gi) => {
-        const out = build(g, gi === 0 ? day.date : addDays(day.date || todayIso(), gi));
+        const out = build(g, day.date || todayIso());
         if (gi === 0) {
           Object.assign(day, { legs: out.legs, date: out.date, ci: '', ciExtra: '', ci2: '', sectors: '' });
           if (day.dutyType === 'split' && day.legs.length < 2) day.dutyType = 'std';
@@ -2815,6 +2973,9 @@
     setTimeout(() => { justRead = new Set(); document.querySelectorAll('.just-read').forEach(el => el.classList.remove('just-read')); update(); }, 2600);
     return touched;
   }
+
+  const restSplitNote = () => lastRestSplits.length
+    ? ` A ground time of ${lastRestSplits.map(dur).join(', ')} is long enough for rest, so the flights after it start a new duty${lastRestSplits.length > 1 ? 's' : ''}.` : '';
 
   /* small notice at the bottom of the screen, with an optional button */
   let toastTimer = 0;
@@ -2859,8 +3020,9 @@
         const where = /^(leg|add):/.test(String(target)) ? dayName(target)
           : touched.length > 1 ? `Days ${touched[0] + 1}–${touched[touched.length - 1] + 1}` : `Day ${touched[0] + 1}`;
         const lt = rows.localTimes ? ' The screenshot looks like local time: the times were read as UTC, so check them.' : '';
-        toast(`${where}: ${n} ${n === 1 ? 'flight' : 'flights'} read.${unknown ? ' Some airport codes were not found, check the red boxes.' : lt ? '' : ' Check them in the table or the timeline.'}${lt}`,
-          { tone: unknown || lt ? 'watch' : 'ok', action: 'Undo', run: undo, ms: lt ? 16000 : 12000 });
+        const ro = (rows.reordered ? ' Some times were paired up again so the legs follow each other without overlapping: check them.' : '') + restSplitNote();
+        toast(`${where}: ${n} ${n === 1 ? 'flight' : 'flights'} read.${unknown ? ' Some airport codes were not found, check the red boxes.' : lt || ro ? '' : ' Check them in the table or the timeline.'}${lt}${ro}`,
+          { tone: unknown || lt || ro ? 'watch' : 'ok', action: 'Undo', run: undo, ms: lt || ro ? 16000 : 12000 });
         if (touched.length === 1 && target !== 'new') {
           const lm = /^leg:\d+:(\d+)$/.exec(String(target));
           openReport(touched[0], lm ? +lm[1] : null, false);
@@ -2934,7 +3096,7 @@
         closeReader();
         const touched = applyRows(rows, t);
         if (touched) {
-          toast(`${rows.length} ${rows.length === 1 ? 'flight' : 'flights'} added to ${touched.length > 1 ? touched.length + ' days' : 'Day ' + (touched[0] + 1)}.`, { tone: 'ok', action: 'Undo', run: undo });
+          toast(`${rows.length} ${rows.length === 1 ? 'flight' : 'flights'} added to ${touched.length > 1 ? touched.length + ' days' : 'Day ' + (touched[0] + 1)}.${restSplitNote()}`, { tone: 'ok', action: 'Undo', run: undo });
           if (touched.length === 1) openReport(touched[0], null, false);
         }
       }
