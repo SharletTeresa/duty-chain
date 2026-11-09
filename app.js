@@ -398,12 +398,14 @@
           </div>
           <div class="route" data-out="route-${i}"></div>
           <div class="day-state" data-out="head-${i}"></div>
+          <div class="day-actions">
           <button type="button" class="btn ghost paste-btn" data-act="read-day" data-day="${i}" title="Read this day's flights from a screenshot (or click in this day and press Ctrl+V)">Paste screenshot</button>
           <button type="button" class="btn ghost move-btn" data-act="move-day" data-day="${i}" aria-haspopup="menu" title="Swap this duty with the day before or after, or put a new blank day here">Move ▾</button>
           <button type="button" class="icon-btn collapse-btn" data-act="toggle-day" data-day="${i}" id="tog-${i}" aria-expanded="${d.collapsed ? 'false' : 'true'}" aria-controls="day-body-${i}" title="${d.collapsed ? 'Show' : 'Minimise'} Day ${i + 1}">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
           <button type="button" class="icon-btn" data-act="del-day" data-day="${i}" aria-label="Remove day ${i + 1}" title="Remove day"${state.days.length < 2 ? ' hidden' : ''}>×</button>
+          </div>
         </header>
         <div class="day-summary" data-out="summary-${i}"></div>
         <div class="day-body" id="day-body-${i}">
@@ -803,6 +805,7 @@
         g += `<div class="ct-over" style="left:${X(limit)}px;width:${W(limit, r.on)}px" title="Over Max FDP by ${dur(-r.margin)}"></div>`;
       }
       g += `<button type="button" class="ct-add-leg" data-act="tl-add-leg" data-day="${i}" style="left:${X(r.co)}px" title="Add a leg to Day ${i + 1}" aria-label="Add a leg to Day ${i + 1}">+</button>`;
+      g += `<button type="button" class="ct-add-leg pre" data-act="tl-add-leg-pre" data-day="${i}" style="left:${X(r.ci)}px" title="Add a leg before leg 1 of Day ${i + 1}" aria-label="Add a leg before the first leg of Day ${i + 1}">+</button>`;
       g += `<div class="ct-limit ${mTone}" style="left:${X(limit)}px"><span class="ct-flag"><small>Max</small>${vt(limit, r, lastArr(r))}</span></div>`;
       if (r.splitValid) {
         const dpEnd = r.ci + r.maxDp;
@@ -1213,6 +1216,49 @@
     tlFitPending = true;
   }
 
+  /* ---------- inserting legs ---------- */
+  // Give leg 1 its current times as typed times, so legs put before it do not move it
+  function pinFirstLeg(i) {
+    const day = state.days[i], res = lastResults[i], l0 = day.legs[0];
+    const t0 = res && res.legTimes && res.legTimes[0];
+    if (!l0 || !t0) return;
+    if (t0.off != null && !Number.isFinite(R.parseHM(l0.off))) l0.off = hm(t0.off);
+    if (t0.on != null && !Number.isFinite(R.parseHM(l0.on))) l0.on = hm(t0.on);
+    if (t0.off != null) day.date = new Date(Math.floor(t0.off / R.DAY) * R.DAY * 60000).toISOString().slice(0, 10);
+  }
+  // after inserting n legs at position p: keep the split break after the same flight, and the check-in on the new leg 1
+  function afterInsert(i, p, n) {
+    const day = state.days[i];
+    if (day.dutyType === 'split' && p <= (+day.breakAfter || 0)) day.breakAfter = (+day.breakAfter || 0) + n;
+    if (p === 0) day.ci = '';      // the check-in follows the new leg 1 (an extra report is kept)
+    day.sectors = '';
+  }
+  // a blank 1:00 leg before or after leg j, a standard turnaround away from it
+  function insertBlankLeg(i, j, side) {
+    const day = state.days[i], res = lastResults[i];
+    const lt = res && res.legTimes ? res.legTimes : [];
+    const turn = state.est.turnaround;
+    if (side === 'before' && j > 0) { insertBlankLeg(i, j - 1, 'after'); return; }   // = after the leg before it
+    pushHistory();
+    if (side === 'before') {
+      // before leg 1: leg 1 keeps its times, the new leg lands a standard turnaround before it
+      const t = lt[0], cur = day.legs[0];
+      pinFirstLeg(i);
+      const on = t && t.off != null ? t.off - turn : null;
+      day.legs.splice(0, 0, leg('PAX', '', cur ? cur.from || '' : '', on != null ? hm(on - 60) : '', on != null ? hm(on) : ''));
+      if (on != null) day.date = new Date(Math.floor((on - 60) / R.DAY) * R.DAY * 60000).toISOString().slice(0, 10);
+      afterInsert(i, 0, 1);
+    } else {
+      // after leg j: the off-block follows leg j by the standard turnaround (later legs move along unless their times are typed)
+      const t = lt[j], cur = day.legs[j], nxt = day.legs[j + 1];
+      const off = t && t.on != null ? t.on + turn : null;
+      day.legs.splice(j + 1, 0, leg('PAX', cur ? cur.to || '' : '', nxt && nxt.from && (!cur || nxt.from !== cur.to) ? nxt.from : '', '', off != null ? hm(off + 60) : ''));
+      afterInsert(i, j + 1, 1);
+    }
+    activeDay = i;
+    save(); renderChain();
+  }
+
   /* ---------- quick summary on hovering a day tab ---------- */
   let peekTimer = 0, peekDay = null;
   function peekHTML(i) {
@@ -1476,7 +1522,7 @@
        { label: '+4:00', hint: 'no full CP rest before', primary: full !== true, run: set('4') }], { cancel: true });
   }
   let menuLeg = null;   // the flight whose menu is open: Ctrl+V reads a screenshot into it
-  let menuAdd = null;   // the day whose "+" menu is open: Ctrl+V adds the flights read to it
+  let menuAdd = null;   // target of the open "+" menu (add:i after the last leg, pre:i before leg 1): Ctrl+V reads into it
   function legMenu(i, j, x, y, aboveY) {
     const day = state.days[i], l = day.legs[j], t = lastResults[i].legTimes[j];
     const n = day.legs.length;
@@ -1491,6 +1537,8 @@
       { sep: true },
       { label: 'Open day report', hint: 'double-click', run: () => openReport(i, j) },
       { label: 'Read screenshot into this leg…', hint: 'or Ctrl+V now', run: () => readForLeg(i, j) },
+      { label: 'Add a leg before', hint: 'blank, 1:00', run: () => insertBlankLeg(i, j, 'before') },
+      { label: 'Add a leg after', hint: 'blank, 1:00', run: () => insertBlankLeg(i, j, 'after') },
       { label: 'Edit off-block…', hint: hm(t.off) + ' UTC', run: () => { const h = byId(`h-off-${i}-${j}`); if (h) openEditor(h); } },
       { label: 'Edit on-block…', hint: hm(t.on) + ' UTC', run: () => { const h = byId(`h-on-${i}-${j}`); if (h) openEditor(h); } },
       { sep: true },
@@ -2579,20 +2627,22 @@
       const rc = btn.getBoundingClientRect();
       openMenu(rc.left, rc.bottom + 6, [
         { head: `Day ${i + 1} · add after the last leg` },
-        { label: 'Blank leg', hint: '1:00', run: () => {
-            pushHistory();
-            const res = lastResults[i];
-            const legs = state.days[i].legs;
-            const prev = legs[legs.length - 1];
-            const lastOn = res && res.legTimes && res.legTimes.length ? res.legTimes[res.legTimes.length - 1].on : null;
-            legs.push(leg('PAX', prev ? prev.to : '', '', '', lastOn != null ? hm(lastOn + state.est.turnaround + 60) : ''));
-            activeDay = i;
-            save(); renderChain();
-          } },
+        { label: 'Blank leg', hint: '1:00', run: () => insertBlankLeg(i, state.days[i].legs.length - 1, 'after') },
         { label: 'From a screenshot…', hint: 'or Ctrl+V now', run: () => readInto(`add:${i}`) },
         { label: 'From text…', run: () => openReader(`add:${i}`) }
       ], rc.top);
-      menuAdd = i;
+      menuAdd = `add:${i}`;
+      return;
+    } else if (act === 'tl-add-leg-pre') {
+      // "+" at the start of a lane: a leg before leg 1
+      const rc = btn.getBoundingClientRect();
+      openMenu(rc.left, rc.bottom + 6, [
+        { head: `Day ${i + 1} · add before leg 1` },
+        { label: 'Blank leg', hint: '1:00', run: () => insertBlankLeg(i, 0, 'before') },
+        { label: 'From a screenshot…', hint: 'or Ctrl+V now', run: () => readInto(`pre:${i}`) },
+        { label: 'From text…', run: () => openReader(`pre:${i}`) }
+      ], rc.top);
+      menuAdd = `pre:${i}`;
       return;
     } else if (act === 'tl-add-day') {
       addDutyAfterLast();
@@ -2920,7 +2970,18 @@
     const touched = [];
     const legT = /^leg:(\d+):(\d+)$/.exec(String(target));
     const addT = /^add:(\d+)$/.exec(String(target));
-    if (addT) {
+    const preT = /^pre:(\d+)$/.exec(String(target));
+    if (preT) {
+      // "+" at the start of a lane: the flights read go before leg 1, which keeps its times
+      const i = +preT[1], day = state.days[i];
+      if (!day) return null;
+      pinFirstLeg(i);
+      const read = rows.map(r => leg(R.DEP_TYPES.includes(r.type) ? r.type : 'PAX', r.from, r.to, r.off || '', r.on || ''));
+      day.legs.splice(0, 0, ...read);
+      if (rows[0].date) day.date = rows[0].date;
+      afterInsert(i, 0, read.length);
+      touched.push(i);
+    } else if (addT) {
       // "+" at the end of a lane: the flights read are added after the last leg
       const i = +addT[1], day = state.days[i];
       if (!day) return null;
@@ -2999,6 +3060,8 @@
     if (m) return `Day ${+m[1] + 1} leg ${+m[2] + 1}`;
     const a = /^add:(\d+)$/.exec(String(target));
     if (a) return `the end of Day ${+a[1] + 1}`;
+    const pr = /^pre:(\d+)$/.exec(String(target));
+    if (pr) return `the start of Day ${+pr[1] + 1}`;
     return target === 'new' ? 'a new day' : `Day ${+target + 1}`;
   };
 
@@ -3059,7 +3122,9 @@
       ? opt(sel, sel, `Day ${+lm[1] + 1} · Leg ${+lm[2] + 1} ${legCodes(state.days[+lm[1]].legs[+lm[2]])} (replace this leg)`) : '';
     const am = /^add:(\d+)$/.exec(String(sel));
     const addOpt = am && state.days[+am[1]] ? opt(sel, sel, `Day ${+am[1] + 1} (add after its last leg)`) : '';
-    return legOpt + addOpt + state.days.map((d, i) => opt(String(i), sel, `Day ${i + 1}${d.date ? ' · ' + d.date : ''} (replace its legs)`)).join('') + opt('new', sel, 'New day(s) at the end');
+    const pm = /^pre:(\d+)$/.exec(String(sel));
+    const preOpt = pm && state.days[+pm[1]] ? opt(sel, sel, `Day ${+pm[1] + 1} (add before leg 1)`) : '';
+    return legOpt + addOpt + preOpt + state.days.map((d, i) => opt(String(i), sel, `Day ${i + 1}${d.date ? ' · ' + d.date : ''} (replace its legs)`)).join('') + opt('new', sel, 'New day(s) at the end');
   }
   function openReader(target) {
     closeReader();
@@ -3141,7 +3206,7 @@
   const isTyping = el => !!el && el !== catcher && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
   const currentPasteTarget = el => {
     if (menuLeg) return `leg:${menuLeg.i}:${menuLeg.j}`;
-    if (menuAdd != null) return `add:${menuAdd}`;
+    if (menuAdd != null) return menuAdd;
     if (armed && armed.until > Date.now()) return armed.target;
     return pasteTarget(el);
   };
