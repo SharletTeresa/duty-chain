@@ -1108,3 +1108,13 @@ button.ct-report:hover span { background: var(--accent); }
 
 .peek-kv dt { white-space: nowrap; }
 .peek-kv dd { white-space: nowrap; }
+
+/* earliest check-in by FDP / DP (flights where they are): a line with its label to the left */
+.ct-eci { position: absolute; top: 56px; height: 54px; z-index: 3; border-left: 3px solid var(--accent); pointer-events: none; }
+.ct-eci.bad { border-color: var(--bad); }
+.ct-eci > span { position: absolute; top: 54px; right: 0; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap;
+  padding: 3px 8px; border-radius: 5px 0 5px 5px; background: var(--accent); color: var(--surface); font: 700 11.5px/1 var(--f-mono); }
+.ct-eci.bad > span { background: var(--bad); }
+.ct-eci > span small { font: 700 9.5px/1 var(--f-display); letter-spacing: .12em; text-transform: uppercase; opacity: .85; }
+.ct-eci > span i { font: 600 10px/1 var(--f-display); letter-spacing: .08em; text-transform: uppercase; font-style: normal; padding: 2px 5px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 25%, transparent); }
+.k-eci { width: 3px; height: 12px; background: var(--accent); border-radius: 0; }
