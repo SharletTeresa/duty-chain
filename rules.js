@@ -411,7 +411,11 @@
     const extra = Number(day.ciExtra);
     r.ciExtra = Number.isFinite(extra) && extra !== 0 && String(day.ciExtra == null ? '' : day.ciExtra).trim() !== '' ? Math.round(extra) : 0;
     if (!(r.ciExtra && !Number.isFinite(ciIn) && legs.length && Number.isFinite(legs[0].off))) r.ciExtra = 0;
-    if (r.ciExtra) {
+    if (Number.isFinite(day._ciAbs)) {
+      r.ci = day._ciAbs;   // a trial check-in (earliest check-in search); the legs carry their own times
+      r.ciCustom = true;
+      r.ciExtra = 0;
+    } else if (r.ciExtra) {
       r.ciCustom = true;
       r.ci = r.dateAbs + legs[0].off - depOffset(legs[0].type) - r.ciExtra;
     } else if (r.ciLocked && Number.isFinite(ciIn) && Number.isFinite(legs[0].off)) {
@@ -682,7 +686,8 @@
   //   duty:    FDP within Max FDP (Max FDP is re-worked for every try, so WOCL is included)
   //   rest:    the next check-in at or after the earliest legal check-in (min rest + CP)
   //   binding: whichever of the two comes first
-  // Each is { t } (absolute minutes), { none: true } when even the earliest on-block fails,
+  // Each is { t } (absolute minutes); { none: true, t } when even the earliest on-block fails, where t is the
+  // on-block the limit would need (before the last leg's off-block, so not reachable with this departure);
   // or { t, open: true } when there is no limit within 24 h. rest is null when there is no next check-in.
   function latestOnBlocks(days, i, est) {
     // day i only depends on itself and the next check-in, so only those two are worked out
@@ -702,9 +707,10 @@
       legs[lastJ] = Object.assign({}, legs[lastJ], { on: hmS(T) });
       return computeChain([Object.assign({}, d0, { legs })].concat(pair.slice(1)), est)[0];
     };
-    const search = test => {
+    // limitOf(r) = the on-block at which that limit is reached, used when no on-block works
+    const search = (test, limitOf) => {
       let lo = off + 1, hi = off + DAY - 1;
-      if (!test(evalAt(lo))) return { none: true, t: null };
+      if (!test(evalAt(lo))) { const r0 = evalAt(lo); const t = r0.complete && limitOf ? limitOf(r0) : null; return { none: true, t: Number.isFinite(t) ? Math.floor(t) : null }; }
       if (test(evalAt(hi))) return { t: hi, open: true };
       while (hi - lo > 1) {
         const mid = Math.floor((lo + hi) / 2);
@@ -712,17 +718,67 @@
       }
       return { t: lo };
     };
-    const fdp = search(r => r.complete && r.fdp <= r.maxFdp);
+    const fdp = search(r => r.complete && r.fdp <= r.maxFdp, r => r.ci + r.maxFdp + (r.splitValid ? r.gap : 0));
     // split duty: the duty period also has to stay within Max DP
-    const dp = base.splitValid ? search(r => r.complete && (r.dpMargin == null || r.dpMargin >= 0)) : null;
+    const dp = base.splitValid ? search(r => r.complete && (r.dpMargin == null || r.dpMargin >= 0), r => r.ci + r.maxDp - r.checkOut) : null;
+    // the earlier of two limits (an open one, with no limit within 24 h, never wins)
+    const earlier = (a, b) => !b || b.open || b.t == null ? a : !a || a.open || a.t == null ? b : b.t < a.t ? b : a;
     let duty = fdp, dutyBy = 'FDP';
-    if (dp && !dp.open && !fdp.none && (dp.none || dp.t < fdp.t)) { duty = dp; dutyBy = 'DP'; }
+    if (dp && earlier(fdp, dp) === dp && dp !== fdp) { duty = dp; dutyBy = 'DP'; }
     // the next check-in stays where it is now (for the last day this avoids the ±12 h clock rule wrapping)
     const sched = base.schedCi;
-    const rest = base.buffer != null ? search(r => r.complete && r.eciApplied != null && r.eciApplied <= sched) : null;
+    // rest: on-block = next check-in - (check-out + minimum rest + CP)
+    const rest = base.buffer != null ? search(r => r.complete && r.eciApplied != null && r.eciApplied <= sched, r => r.eciApplied != null ? sched - (r.eciApplied - r.on) : null) : null;
     let binding = duty, by = dutyBy;
-    if (rest && !rest.open && !duty.none && (rest.none || rest.t < duty.t)) { binding = rest; by = 'Rest'; }
+    if (rest && earlier(duty, rest) === rest && rest !== duty) { binding = rest; by = 'Rest'; }
     return { duty, fdp, dp, dutyBy, rest, binding, by, current: base.on };
+  }
+
+  /* ---------- earliest check-in (the Excel Quick Check "solve for earliest check-in") ----------
+     With the flights where they are, the earliest check-in for duty i that keeps
+       duty: FDP within Max FDP (Max FDP is re-worked for every try, so WOCL is included) and, on a split, DP within Max DP
+       rest: at or after the earliest legal check-in after the previous duty (min rest + CP)
+       binding: the later of the two
+     Each is { t } or { none: true, t } when t is later than the latest possible check-in (leg 1 off-block - standard report). */
+  function earliestCheckIns(days, i, est) {
+    const day = days[i];
+    const base = computeDuty(day, est);
+    if (!base || !base.complete) return null;
+    const lt = base.legTimes, off0 = lt[0].off;
+    const latest = off0 - depOffset(day.legs[0].type);          // check-in with the standard report
+    const isoOf = a => new Date(Math.floor(a / DAY) * DAY * 60000).toISOString().slice(0, 10);
+    // the duty with every flight fixed at its current time
+    const pinned = Object.assign({}, day, {
+      date: isoOf(off0), ci: '', ciExtra: '',
+      ci2: base.split && base.split.ci2 != null && !base.split.locked ? fmtClock(base.split.ci2) : '',
+      legs: day.legs.map((l, j) => Object.assign({}, l, { off: fmtClock(lt[j].off), on: fmtClock(lt[j].on), turn: '' }))
+    });
+    const evalAt = T => computeDuty(Object.assign({}, pinned, { _ciAbs: T }), est);
+    // smallest T in [latest - 24 h, latest] that passes; limitOf gives the answer when even `latest` fails
+    const search = (test, limitOf) => {
+      let lo = latest - DAY, hi = latest;
+      const rHi = evalAt(hi);
+      if (!test(rHi)) { const t = limitOf(rHi); return { none: true, t: Number.isFinite(t) ? Math.ceil(t) : null }; }
+      if (test(evalAt(lo))) return { t: lo, open: true };
+      while (hi - lo > 1) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (test(evalAt(mid))) hi = mid; else lo = mid;
+      }
+      return { t: hi };
+    };
+    const fdp = search(r => r.complete && r.fdp <= r.maxFdp, r => r.on - r.maxFdp - (r.splitValid ? r.gap : 0));
+    const dp = base.splitValid ? search(r => r.complete && (r.dpMargin == null || r.dpMargin >= 0), r => r.co - r.maxDp) : null;
+    const later = (a, b) => !b || b.open || b.t == null ? a : !a || a.open || a.t == null ? b : b.t > a.t ? b : a;
+    let duty = fdp, dutyBy = 'FDP';
+    if (dp && later(fdp, dp) === dp && dp !== fdp) { duty = dp; dutyBy = 'DP'; }
+    let rest = null;
+    if (i > 0) {
+      const prev = computeChain(days.slice(i - 1, i + 1), est)[0];
+      if (prev && prev.complete && prev.eciApplied != null) rest = { t: prev.eciApplied, none: prev.eciApplied > latest };
+    }
+    let binding = duty, by = dutyBy;
+    if (rest && later(binding, rest) === rest && rest !== binding) { binding = rest; by = 'Rest'; }
+    return { fdp, dp, duty, dutyBy, rest, binding, by, latest, current: base.ci };
   }
 
   const fmtClock = abs => { const m = mod(Math.round(abs)); return String(Math.floor(m / H)).padStart(2, '0') + ':' + String(m % H).padStart(2, '0'); };
@@ -737,7 +793,7 @@
     ESTIMATE, parseHM, dateToAbs, mod, fmtDur,
     airport, searchIcao, distanceNm, estimateBlock, tzDifference, tzOption,
     utcOffset, toLocal, clockDiff, woclOverlap, woclDed, sectorDed, maxFdp,
-    tzrCheck, restFloor, restNeed, cpEligible, cpr, depOffset, status, LOCKED_TYPES, isLockedType, breakType, maxDp,
+    tzrCheck, restFloor, restNeed, cpEligible, cpr, depOffset, status, LOCKED_TYPES, isLockedType, breakType, maxDp, earliestCheckIns,
     computeDuty, computeChain, latestOnBlocks
   });
 })(typeof window !== 'undefined' ? window : globalThis);

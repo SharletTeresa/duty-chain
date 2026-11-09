@@ -51,15 +51,33 @@
     if (lobMode === 'rest') return L.rest ? Object.assign({ by: 'Rest' }, L.rest) : null;
     return Object.assign({ by: L.by }, L.binding);
   }
+  // Earliest check-in (the Excel Quick Check "solve for earliest check-in"), flights where they are
+  function eciHTML(r) {
+    if (!r.complete || !r.eci) return '';
+    const E = r.eci;
+    const show = (x, label) => {
+      if (!x) return `<div class="kv"><dt>${label}</dt><dd><span class="muted">no duty before</span></dd></div>`;
+      if (x.open) return `<div class="kv"><dt>${label}</dt><dd><span class="muted">no limit</span></dd></div>`;
+      if (x.t == null) return `<div class="kv"><dt>${label}</dt><dd><span class="tone-bad">not possible</span></dd></div>`;
+      const room = r.ci - x.t;   // > 0: the check-in could be this much earlier
+      return `<div class="kv"><dt>${label}</dt><dd${x.none ? ' title="Later than leg 1 off-block minus the standard report: not reachable with this departure"' : ''}>${clock(x.t, r.dateAbs, r, firstDep(r))}${x.none ? ' <span class="tone-bad lob-none">after the latest report</span>' : ''} <span class="lob-room ${room < 0 ? 'tone-bad' : ''}">${signed(room)}</span></dd></div>`;
+    };
+    return `<section class="calc-group lob-group"><h3>Earliest check-in <span class="muted lob-sub">flights fixed</span></h3><dl>
+      ${show(E.fdp, 'FDP only')}
+      ${E.dp ? show(E.dp, 'DP only') : ''}
+      ${show(E.rest, 'Rest only')}
+      ${show(E.binding, `Binding <span class="lob-by">${esc(E.by)}</span>`)}
+    </dl></section>`;
+  }
   function lobHTML(r) {
     if (!r.complete || !r.lob) return '';
     const L = r.lob;
     const show = (x, label) => {
       if (!x) return `<div class="kv"><dt>${label}</dt><dd><span class="muted">no next duty</span></dd></div>`;
-      if (x.none) return `<div class="kv"><dt>${label}</dt><dd><span class="tone-bad">none</span></dd></div>`;
+      if (x.none && x.t == null) return `<div class="kv"><dt>${label}</dt><dd><span class="tone-bad">none</span></dd></div>`;
       if (x.open) return `<div class="kv"><dt>${label}</dt><dd><span class="muted">no limit</span></dd></div>`;
       const room = x.t - r.on;
-      return `<div class="kv"><dt>${label}</dt><dd>${clock(x.t, r.dateAbs, r, lastArr(r))} <span class="lob-room ${room < 0 ? 'tone-bad' : room < R.REF.Watch_Threshold ? 'tone-watch' : ''}">${signed(room)}</span></dd></div>`;
+      return `<div class="kv"><dt>${label}</dt><dd${x.none ? ' title="Not reachable: this on-block is before the last leg departs. Move the flights earlier, the next check-in later, or shorten the duty."' : ''}>${clock(x.t, r.dateAbs, r, lastArr(r))}${x.none ? ' <span class="tone-bad lob-none">before departure</span>' : ''} <span class="lob-room ${room < 0 ? 'tone-bad' : room < R.REF.Watch_Threshold ? 'tone-watch' : ''}">${signed(room)}</span></dd></div>`;
     };
     return `<section class="calc-group lob-group"><h3>Latest on-block <span class="muted lob-sub">last leg</span></h3><dl>
       ${show(L.fdp || L.duty, 'FDP only')}
@@ -547,7 +565,7 @@
     if (!r.complete) return '';
     return CARD_GROUPS.map(([name, keys], gi) =>
       `<section class="calc-group"><h3>${esc(name)}</h3><dl>${keys.filter(isVisible).map(k => kv(k, r, COL[k] && COL[k].hidden)).join('')}</dl></section>` +
-      (gi === 0 ? splitGroupHTML(r) : '')).join('') + lobHTML(r);
+      (gi === 0 ? splitGroupHTML(r) : '')).join('') + eciHTML(r) + lobHTML(r);
   }
 
   function restHTML(r, day) {
@@ -677,7 +695,14 @@
 
   function chainRange(results) {
     let a = Infinity, b = -Infinity;
-    results.forEach(r => { if (r.complete) { a = Math.min(a, r.ci); b = Math.max(b, r.co, fdpLimit(r), r.splitValid ? r.ci + r.maxDp : -Infinity); } });
+    const ppm = tlScale / 60;
+    results.forEach(r => {
+      if (!r.complete) return;
+      a = Math.min(a, r.ci); b = Math.max(b, r.co, fdpLimit(r), r.splitValid ? r.ci + r.maxDp : -Infinity);
+      // room for the earliest check-in line and its label (drawn to the left of it)
+      const E = r.eci && r.eci.binding;
+      if (E && E.t != null && !E.open && r.eci.by !== 'Rest') a = Math.min(a, E.t - 170 / ppm);
+    });
     return Number.isFinite(a) ? [Math.floor((a - 60) / 60) * 60, Math.ceil((b + 60) / 60) * 60] : null;
   }
 
@@ -756,7 +781,7 @@
       let g = '';
       g += `<div class="ct-block" style="left:${X(r.ci)}px;width:${W(r.ci, r.co)}px"></div>`;
       const Lt = lobPick(r);
-      const lobChip = !Lt ? '' : Lt.none
+      const lobChip = !Lt ? '' : Lt.none && Lt.t == null
         ? `<span class="ct-tab-lob bad" title="Even the earliest on-block breaks the ${esc(Lt.by)} limit"><small>Latest OB</small><b>none</b><i>${esc(Lt.by)}</i></span>`
         : '';   // with a time, Latest OB is a label on the green line itself
       g += `
@@ -796,7 +821,7 @@
       if (L && L.t != null && !L.open) {
         if (L.t > r.on) g += `<div class="ct-room" style="left:${X(r.on)}px;width:${W(r.on, L.t)}px" title="Room to latest on-block (${L.by}): ${dur(L.t - r.on)}"></div>`;
         else if (L.t < r.on) g += `<div class="ct-over" style="left:${X(L.t)}px;width:${W(L.t, r.on)}px" title="Past latest on-block (${L.by}) by ${dur(r.on - L.t)}"></div>`;
-        g += `<div class="ct-lob ${L.t < r.on ? 'bad' : ''}" style="left:${X(L.t)}px" title="Latest on-block ${vtz(L.t, r, lastArr(r))} (${esc(L.by)})"><span><small>Latest OB</small>${vt(L.t, r, lastArr(r))}<i>${esc(L.by)}</i></span></div>`;
+        g += `<div class="ct-lob ${L.t < r.on ? 'bad' : ''}" style="left:${X(L.t)}px" title="Latest on-block ${vtz(L.t, r, lastArr(r))} (${esc(L.by)})${L.none ? ': before the last leg departs, so not reachable with these times' : ''}"><span><small>Latest OB</small>${vt(L.t, r, lastArr(r))}<i>${esc(L.by)}</i>${L.none ? '<em>not reachable</em>' : ''}</span></div>`;
       } else if (L && L.none) {
         /* shown in the tab */
       } else if (!L && r.margin > 0) {
@@ -810,6 +835,10 @@
       if (r.splitValid) {
         const dpEnd = r.ci + r.maxDp;
         g += `<div class="ct-limit ct-dp ${toneOf(r.dpMargin, R.REF.Watch_Threshold)}" style="left:${X(dpEnd)}px" title="Max DP ${dur(r.maxDp)}: the duty has to end (check-out) by ${vtz(dpEnd, r, lastArr(r))}"><span class="ct-flag"><small>Max DP</small>${vt(dpEnd, r, lastArr(r))}</span></div>`;
+      }
+      const Eb = r.eci && r.eci.binding;
+      if (Eb && Eb.t != null && !Eb.open && r.eci.by !== 'Rest') {   // 'Rest' (before) is the Earliest CI chip in the rest before
+        g += `<div class="ct-eci${Eb.t > r.ci ? ' bad' : ''}" style="left:${X(Eb.t)}px" title="Earliest check-in ${vtz(Eb.t, r, firstDep(r))} (${esc(r.eci.by)}) with the flights where they are${Eb.none ? ': later than the latest report, so not reachable' : ''}"><span><small>Earliest CI</small>${vt(Eb.t, r, firstDep(r))}<i>${esc(r.eci.by)}</i></span></div>`;
       }
       g += `<div class="ct-fdp ${mTone}" style="left:${X(r.ci)}px;width:${W(r.ci, r.on)}px"><span class="ct-chip"><small>FDP</small><b>${dur(r.fdp)}</b><i>/ ${dur(r.maxFdp)}</i><em>${signed(r.margin)}</em></span></div>`;
       if (drag && drag.i === i) {
@@ -1268,21 +1297,26 @@
     const head = `<div class="peek-head"><b>Day ${i + 1}</b><span class="muted">${esc(day.date || '')}</span><span class="peek-route">${esc(codes)}</span>
       ${r.complete ? `<span class="pill ${statusTone(r.status)}">${esc(r.status)}</span>` : ''}</div>`;
     if (!r.complete) return head + `<p class="muted peek-note">Incomplete: ${esc((r.errors[0] || r.warnings[0] || 'add the times'))}</p>`;
-    const L = r.lob && r.lob.binding;
+    // only what the timeline does not already show
     const row = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
-    const type = r.splitValid ? `${esc(r.breakType)} duty` : r.ext ? 'Extension' : 'Standard';
-    const lob = !L ? '<span class="muted">- - -</span>' : L.none ? '<span class="tone-bad">none</span>' : L.open ? '<span class="muted">no limit</span>'
-      : `${vtz(L.t, r, lastArr(r))} <span class="lob-by">${esc(r.lob.by)}</span> <span class="${L.t < r.on ? 'tone-bad' : L.t - r.on < R.REF.Watch_Threshold ? 'tone-watch' : 'muted'}">${signed(L.t - r.on)}</span>`;
+    const buf = v => `<span class="${v < 0 ? 'tone-bad' : v < R.REF.Watch_Threshold ? 'tone-watch' : 'tone-ok'}">${signed(v)}</span>`;
+    const parts = [`${dur(r.baseMax)}`];
+    if (r.woclDed) parts.push(`− ${dur(r.woclDed)} WOCL`);
+    if (r.sectorDed) parts.push(`− ${dur(r.sectorDed)} sectors`);
+    if (r.ext) parts.push(`+ ${dur(R.REF.Ext_FDP)} ext`);
+    const sum = r.baseMax - r.woclDed - r.sectorDed + (r.ext ? R.REF.Ext_FDP : 0);
+    if (Math.floor(sum + 1e-9) > r.maxFdp) parts.push(`→ night cap`);
+    const tz = r.tzDiff != null ? `${Math.round(r.tzDiff * 100) / 100} h <span class="muted">· TZR ${String(r.tzr).startsWith('TZR') ? 'yes' : 'no'}</span>` : '<span class="muted">- - -</span>';
     return head + `<div class="peek-meters">${headHTML(r)}</div>
       <dl class="peek-kv">
-        ${row('Duty type', type)}
         ${row('Check-in', vtz(r.ci, r, firstDep(r)))}
-        ${row('Last on-block', vtz(r.on, r, lastArr(r)))}
-        ${row('Latest OB', lob)}
-        ${row('Sectors', `${r.sectors}${r.sectorLimit != null ? ` <span class="muted">/ max ${r.sectorLimit}</span>` : ''}`)}
-        ${r.splitValid ? row('Break', `${dur(r.gap)} <span class="muted">· ${r.legsAfterBreak} leg${r.legsAfterBreak === 1 ? '' : 's'} after</span>`) : ''}
-        ${r.ext && !r.restError ? row('Rest add', `+${dur(r.extRestAdd)}`) : ''}
-        ${r.woclOverlap ? row('WOCL', `${dur(r.woclOverlap)} <span class="muted">· −${dur(r.woclDed)}</span>`) : ''}
+        ${row('Duty buffer', `${buf(r.margin)} <span class="muted">to Max FDP</span>`)}
+        ${r.splitValid ? row('DP buffer', `${buf(r.dpMargin)} <span class="muted">to Max DP</span>`) : ''}
+        ${row('Rest buffer', r.buffer != null ? `${buf(r.buffer)} <span class="muted">to next CI</span>` : '<span class="muted">no next duty</span>')}
+        ${row('WOCL overlap', r.woclOverlap ? `${dur(r.woclOverlap)} <span class="muted">· ${r.woclFlag === 'YES starts' ? 'starts in it' : 'crosses'} · −${dur(r.woclDed)}</span>` : '<span class="muted">none</span>')}
+        ${row('Max FDP', `${dur(r.maxFdp)} <span class="muted">${parts.length > 1 ? '= ' + parts.join(' ') : '· no deductions'}</span>`)}
+        ${row('Time zones', tz)}
+        ${r.ext && !r.restError ? row('Rest after ext.', `+${dur(r.extRestAdd)}`) : ''}
       </dl>
       <p class="peek-foot muted">Click the tab for the full report</p>`;
   }
@@ -2026,11 +2060,12 @@
   // Recalculate and refresh every output without touching what is being typed
   function update() {
     const prevLob = lastResults.map(r => r && r.lob);
+    const prevEci = lastResults.map(r => r && r.eci);
     const results = R.computeChain(state.days, estOf());
     lastResults = results;
     if (quiet) {
       // trial moves keep the latest on-block values from before, so they are not lost mid-drag
-      if (prevLob.length === results.length) results.forEach((r, i) => { r.lob = prevLob[i]; });
+      if (prevLob.length === results.length) results.forEach((r, i) => { r.lob = prevLob[i]; r.eci = prevEci[i]; });
       return;
     }
     // a day's latest on-block depends only on that day and the next check-in,
@@ -2039,6 +2074,9 @@
     results.forEach((r, i) => {
       const keep = drag && i !== drag.i && i !== drag.i - 1 && prevLob.length === results.length && prevLob[i] !== undefined;
       r.lob = keep ? prevLob[i] : r.complete ? R.latestOnBlocks(state.days, i, est) : null;
+      // earliest check-in depends on this day and the one before it
+      const keepE = drag && i !== drag.i && i !== drag.i + 1 && prevEci.length === results.length && prevEci[i] !== undefined;
+      r.eci = keepE ? prevEci[i] : r.complete ? R.earliestCheckIns(state.days, i, est) : null;
     });
     renderChainTimeline(results);
     results.forEach((r, i) => {

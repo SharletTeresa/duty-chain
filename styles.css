@@ -1091,7 +1091,7 @@ button.ct-report:hover span { background: var(--accent); }
 .peek-route { font: 600 12px/1 var(--f-mono); }
 .peek-head .pill { margin-left: auto; }
 .peek-meters { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-bottom: 10px; }
-.peek-kv { display: grid; grid-template-columns: repeat(2, minmax(150px, 1fr)); gap: 4px 18px; margin: 0; }
+.peek-kv { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px 18px; margin: 0; }
 .peek-kv > div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
 .peek-kv dt { font-size: 12px; color: var(--muted); }
 .peek-kv dd { margin: 0; font: 600 12.5px/1.2 var(--f-mono); text-align: right; }
@@ -1101,3 +1101,10 @@ button.ct-report:hover span { background: var(--accent); }
 
 /* "+" before leg 1, left of the check-in */
 .ct-add-leg.pre { margin-left: -34px; }
+
+/* latest on-block that lies before the last departure */
+.ct-lob span em { font: 700 9.5px/1 var(--f-display); letter-spacing: .08em; text-transform: uppercase; font-style: normal; opacity: .9; }
+.lob-none { font: 600 11px/1 var(--f-body); }
+
+.peek-kv dt { white-space: nowrap; }
+.peek-kv dd { white-space: nowrap; }
