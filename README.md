@@ -26,6 +26,8 @@ locally, or use the VS Code "Live Server" extension.
   Drag to change times; click a flight for its type and options, double-click for its day report.
   "+" at the end of a lane adds a blank leg, or legs read from a screenshot or text.
 - **Day reports**: all inputs per duty, with FDP and Rest meters.
+- **Moving duties**: "Move ▾" on a day report (or right-click a day tab) swaps a duty with the day before or
+  after, or puts a new blank day in its place and moves it one day later. Dates stay with the day numbers.
 - **Violations** (right side): every limit broken in the chain, plus a Watch list. Click to open the day.
 - **Screenshots**: Ctrl+V works anywhere on the page: into a flight with its dropdown open, after the
   last leg with the "+" menu open, otherwise into the day you are in. "Read schedule" at the top also

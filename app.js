@@ -399,6 +399,7 @@
           <div class="route" data-out="route-${i}"></div>
           <div class="day-state" data-out="head-${i}"></div>
           <button type="button" class="btn ghost paste-btn" data-act="read-day" data-day="${i}" title="Read this day's flights from a screenshot (or click in this day and press Ctrl+V)">Paste screenshot</button>
+          <button type="button" class="btn ghost move-btn" data-act="move-day" data-day="${i}" aria-haspopup="menu" title="Swap this duty with the day before or after, or put a new blank day here">Move ▾</button>
           <button type="button" class="icon-btn collapse-btn" data-act="toggle-day" data-day="${i}" id="tog-${i}" aria-expanded="${d.collapsed ? 'false' : 'true'}" aria-controls="day-body-${i}" title="${d.collapsed ? 'Show' : 'Minimise'} Day ${i + 1}">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
@@ -1191,6 +1192,56 @@
     (target.closest('.legs-wrap') || target).scrollIntoView({ behavior: 'smooth', block: j != null ? 'center' : 'start' });
     if (j != null) target.focus({ preventScroll: true });
   }
+  /* ---------- moving duties between days ----------
+     The dates stay with the day numbers: swapping Day 1 and Day 2 moves the legs, check-in and settings,
+     and each duty takes the date of the day it moves to. */
+  const SLOT_KEYS = ['date', 'nextCi', 'nextType', 'collapsed'];
+  const slotOf = d => Object.fromEntries(SLOT_KEYS.map(k => [k, d[k]]));
+  function swapDays(a, b) {
+    const A = state.days[a], B = state.days[b];
+    if (!A || !B || a === b) return;
+    pushHistory();
+    const sa = slotOf(A), sb = slotOf(B);
+    state.days[a] = Object.assign({}, B, sa);
+    state.days[b] = Object.assign({}, A, sb);
+    if (reportDay === a || reportDay === b) { reportDay = null; reportLeg = null; }
+    tlFitPending = true;
+    save(); renderChain();
+    toast(`Day ${a + 1} and Day ${b + 1} swapped. The dates stay with the day numbers.`, { tone: 'ok', action: 'Undo', run: undo });
+  }
+  // a blank duty at Day i; Day i and everything after it move one day later (dates stay with the day numbers)
+  function insertDayBefore(i) {
+    const old = state.days;
+    if (!old[i]) return;
+    pushHistory();
+    const prev = old[i - 1], cur = old[i];
+    // the new duty starts where the day before ends and ends where the moved duty starts
+    const fromApt = prev && prev.legs.length ? prev.legs[prev.legs.length - 1].to : '';
+    const toApt = cur.legs[0] ? cur.legs[0].from : '';
+    const blank = { ...dutyDefaults(), woclTz: cur.woclTz, hb: false, legs: [leg('PAX', fromApt || '', toApt || '')] };
+    const dates = old.map(d => d.date);
+    const lastSlot = slotOf(old[old.length - 1]);
+    const list = old.slice(0, i).concat([blank], old.slice(i));
+    list.forEach((d, k) => { if (k >= i) d.date = k < dates.length ? dates[k] : addDays(dates[dates.length - 1] || todayIso(), 1); });
+    // the "next duty" inputs belong to the last day
+    old[old.length - 1].nextCi = '';
+    Object.assign(list[list.length - 1], { nextCi: lastSlot.nextCi, nextType: lastSlot.nextType });
+    state.days = list;
+    if (reportDay != null && reportDay >= i) reportDay++;
+    tlFitPending = true;
+    save(); renderChain();
+    toast(`New Day ${i + 1} added; the duty that was Day ${i + 1} is now Day ${i + 2}.`, { tone: 'ok', action: 'Undo', run: undo });
+  }
+  function moveMenuItems(i) {
+    const n = state.days.length;
+    return [
+      { head: `Move this duty <span>dates stay with the day numbers</span>` },
+      ...(i > 0 ? [{ label: `Swap with Day ${i}`, hint: state.days[i - 1].date || '', run: () => swapDays(i, i - 1) }] : []),
+      ...(i < n - 1 ? [{ label: `Swap with Day ${i + 2}`, hint: state.days[i + 1].date || '', run: () => swapDays(i, i + 1) }] : []),
+      { label: `New blank Day ${i + 1}`, hint: `this duty → Day ${i + 2}`, run: () => insertDayBefore(i) }
+    ];
+  }
+
   // keep the panel's index right when a day before it is deleted
   function reportOnDelete(i) {
     if (reportDay == null) return;
@@ -1281,7 +1332,8 @@
   }
 
   // A small dialog with a message and a row of choices. Esc / clicking outside = the last choice.
-  function askDialog(title, bodyHTML, choices) {
+  function askDialog(title, bodyHTML, choices, opts) {
+    const cancelable = !!(opts && opts.cancel);
     document.querySelectorAll('.ask-back').forEach(x => x.remove());
     const back = document.createElement('div');
     back.className = 'rd-back ask-back';
@@ -1294,9 +1346,9 @@
     const done = k => { back.remove(); const c = choices[k]; if (c && c.run) c.run(); };
     back.addEventListener('click', e => {
       const b = e.target.closest('button[data-k]');
-      if (b) done(+b.dataset.k); else if (e.target === back) done(choices.length - 1);
+      if (b) done(+b.dataset.k); else if (e.target === back) { if (cancelable) back.remove(); else done(choices.length - 1); }
     });
-    back.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); done(choices.length - 1); } });
+    back.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); if (cancelable) back.remove(); else done(choices.length - 1); } });
     const first = back.querySelector('.btn:not(.ghost)') || back.querySelector('.btn');
     if (first) first.focus();
   }
@@ -1349,8 +1401,7 @@
     askDialog(`Day ${i + 1}: rest after the extension`,
       `<p>After an extended FDP the minimum rest is increased by <b>4:00</b>, or by <b>2:00</b> if the crew had full company-policy rest before this duty.</p>${before}`,
       [{ label: '+2:00', hint: 'full CP rest before', primary: full === true, run: set('2') },
-       { label: '+4:00', hint: 'no full CP rest before', primary: full !== true, run: set('4') },
-       { label: 'Decide from the chain', hint: full === null ? 'now +4:00' : full ? 'now +2:00' : 'now +4:00', run: set('') }]);
+       { label: '+4:00', hint: 'no full CP rest before', primary: full !== true, run: set('4') }], { cancel: true });
   }
   let menuLeg = null;   // the flight whose menu is open: Ctrl+V reads a screenshot into it
   let menuAdd = null;   // the day whose "+" menu is open: Ctrl+V adds the flights read to it
@@ -1402,6 +1453,8 @@
       { label: 'Zoom to this day', run: () => zoomToDay(i) },
       { label: 'Paste screenshot into this day…', run: () => readForDay(i) },
       { label: day.collapsed ? 'Show day report' : 'Minimise day report', run: () => setCollapsed(i, !day.collapsed) },
+      { sep: true },
+      ...moveMenuItems(i),
       { sep: true },
       { head: `Extra report <span>maintenance etc. · moves with the departure</span>` },
       ...[15, 30, 45, 60].map(m => ({
@@ -2331,6 +2384,10 @@
       });
       if (last) last.nextCi = '';
       tlFitPending = true;
+    } else if (act === 'move-day') {
+      const rc = btn.getBoundingClientRect();
+      openMenu(rc.left, rc.bottom + 6, moveMenuItems(i));
+      return;
     } else if (act === 'del-day') {
       reportOnDelete(i);
       state.days.splice(i, 1);
