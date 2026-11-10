@@ -1350,6 +1350,15 @@
     save(); renderChain();
   }
 
+  document.addEventListener('change', e => {
+    const el = e.target;
+    if (!el.dataset || el.dataset.leg == null || (el.dataset.field !== 'from' && el.dataset.field !== 'to')) return;
+    const day = state.days[+el.dataset.day], l = day && day.legs[+el.dataset.leg];
+    if (!l) return;
+    learnCodeFix(l, el.dataset.field, el.value);
+    save(); update();
+  });
+
   /* ---------- quick summary on hovering a day tab ---------- */
   let peekTimer = 0, peekDay = null;
   function peekHTML(i) {
@@ -1372,9 +1381,11 @@
     return head + `<div class="peek-meters">${headHTML(r)}</div>
       <dl class="peek-kv">
         ${row('Check-in', vtz(r.ci, r, firstDep(r)))}
-        ${row('Duty buffer', `${buf(r.margin)} <span class="muted">to Max FDP</span>`)}
-        ${r.splitValid ? row('DP buffer', `${buf(r.dpMargin)} <span class="muted">to Max DP</span>`) : ''}
-        ${row('Rest buffer', r.buffer != null ? `${buf(r.buffer)} <span class="muted">to next CI</span>` : '<span class="muted">no next duty</span>')}
+        ${row('FDP buffer', buf(r.margin))}
+        ${r.splitValid ? row('DP buffer', buf(r.dpMargin)) : ''}
+        ${r.split && r.split.ground != null ? row(`${r.splitValid ? esc(r.breakType) : 'Break'} <span class="muted">incl. CO + CI</span>`, `<span class="${r.splitValid ? '' : 'tone-bad'}">${dur(r.split.ground)}</span>${r.splitValid ? '' : ' <span class="tone-bad">too short</span>'}`) : ''}
+        ${row('Rest buffer', r.buffer != null ? buf(r.buffer) : '<span class="muted">no next duty</span>')}
+        ${r.eciApplied != null ? row('Earliest next CI', `${vtz(r.eciApplied, r, lastArr(r))}${r.cp ? ` <span class="muted">· min rest ${vt(r.eciMin, r, lastArr(r))}</span>` : ''}`) : ''}
         ${row('WOCL overlap', r.woclOverlap ? `${dur(r.woclOverlap)} <span class="muted">· ${r.woclFlag === 'YES starts' ? 'starts in it' : 'crosses'} · −${dur(r.woclDed)}</span>` : '<span class="muted">none</span>')}
         ${row('Max FDP', `${dur(r.maxFdp)} <span class="muted">${parts.length > 1 ? '= ' + parts.join(' ') : '· no deductions'}</span>`)}
         ${row('Time zones', tz)}
@@ -2973,11 +2984,134 @@
     return rows;
   }
   function rowsFromAi(legs) {
+    const raw = v => String(v || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     return (Array.isArray(legs) ? legs : []).map(l => ({
       use: true, type: normType(l.type) || 'PAX',
-      from: normCode(l.from).code, to: normCode(l.to).code,
+      from: raw(l.from), to: raw(l.to), rawFrom: raw(l.from), rawTo: raw(l.to),
       off: normTime(l.off), on: normTime(l.on), date: normDate(l.date)
     })).filter(r => r.from || r.to);
+  }
+
+  /* ---------- airport codes the AI misread ----------
+     Blurred screenshots give codes like LFMH for LFMN or LYBV for LYBE. Every code read is checked:
+       1. a code you corrected before is replaced by what you typed then (learned, kept in this browser);
+       2. a code that is not a real airport is replaced by the closest real one, trying the usual misreads
+          (0/O/D/Q, 1/I/L/T, 8/B, 5/S, 2/Z, 6/G, C/G, M/N/H, E/F, Y/V/U, K/X, P/R/F, W/V) and, as a last resort, any
+          one letter, preferring the airport that joins the route (arrival of the leg before / departure of the next)
+          and airports already in the chain;
+       3. where two legs do not join and the two codes differ only by misreads, both get the more likely code.
+     Corrected codes are not marked; the toast says how many were corrected. */
+  const CODE_FIX_KEY = 'dutychain.codeFixes';
+  const loadFixes = () => loadJSON(CODE_FIX_KEY) || {};
+  const CONFUSE = ['0ODQ', '1ILT', '8B', '5S', '2Z', '6G', 'CG', 'MNH', 'EF', 'YVU', 'KX', 'PRF', 'WV', 'AH'];
+  const confusable = (a, b) => a === b || CONFUSE.some(g => g.includes(a) && g.includes(b));
+  const nearChars = c => [...new Set(CONFUSE.filter(g => g.includes(c)).join('').replace(c, '').split('').filter(x => x !== c))];
+  const isIcao = c => /^[A-Z0-9]{4}$/.test(c) && !!R.airport(c) && R.airport(c).icao === c;
+  const sameButMisread = (a, b) => a && b && a.length === b.length && a !== b && [...a].every((ch, k) => confusable(ch, b[k]));
+  function codeCandidates(raw) {
+    const out = new Map();   // code -> cost
+    const add = (c, cost) => { if (isIcao(c) && (!out.has(c) || out.get(c) > cost)) out.set(c, cost); };
+    if (/^[A-Z0-9]{3}$/.test(raw)) {
+      // one letter of the ICAO code was not read: put each letter in each place
+      const ALL3 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+      for (let a = 0; a <= 3; a++) ALL3.forEach(x => add(raw.slice(0, a) + x + raw.slice(a), 3));
+      return out;
+    }
+    if (/^[A-Z0-9]{5}$/.test(raw)) {
+      // one character too many: drop each in turn
+      [...raw].forEach((ch, a) => add(raw.slice(0, a) + raw.slice(a + 1), 2));
+      return out;
+    }
+    if (!/^[A-Z0-9]{4}$/.test(raw)) return out;
+    const chars = [...raw];
+    // one or two usual misreads
+    chars.forEach((ch, a) => nearChars(ch).forEach(x => {
+      const one = chars.slice(); one[a] = x; add(one.join(''), 1);
+      one.forEach((ch2, b) => { if (b > a) nearChars(ch2).forEach(y => { const two = one.slice(); two[b] = y; add(two.join(''), 2); }); });
+    }));
+    // any one letter (badly blurred)
+    const ALL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+    chars.forEach((ch, a) => ALL.forEach(x => { if (x !== ch) { const one = chars.slice(); one[a] = x; add(one.join(''), 3); } }));
+    // still nothing: any two letters (keeps the region letter if it is a letter)
+    if (!out.size) chars.forEach((ch, a) => chars.forEach((ch2, b) => {
+      if (b <= a) return;
+      ALL.forEach(x => ALL.forEach(y => { const two = chars.slice(); two[a] = x; two[b] = y; add(two.join(''), a === 0 ? 6 : 5); }));
+    }));
+    return out;
+  }
+  function fixCodes(rows) {
+    const learned = loadFixes();
+    const learnedTargets = new Set(Object.values(learned));
+    const inChain = new Set();
+    state.days.forEach(d => d.legs.forEach(l => { if (l.from) inChain.add(l.from.toUpperCase()); if (l.to) inChain.add(l.to.toUpperCase()); }));
+    const mark = (r, f, was, why, alts) => { r.fix = r.fix || {}; r.fix[f] = { was, now: r[f], why, alts: alts || [] }; };
+    // pass 1: learned codes and real airports
+    rows.forEach(r => ['from', 'to'].forEach(f => {
+      const raw = r[f === 'from' ? 'rawFrom' : 'rawTo'] || r[f];
+      if (raw && learned[raw]) { r[f] = learned[raw]; if (r[f] !== raw) mark(r, f, raw, 'learned'); r[f + 'Ok'] = true; return; }
+      r[f + 'Ok'] = isIcao(r[f]);   // schedules always use 4-letter ICAO codes
+    }));
+    // pass 2: codes that are not airports, using the route around them
+    rows.forEach((r, k) => ['from', 'to'].forEach(f => {
+      if (r[f + 'Ok'] || !r[f]) return;
+      const raw = r[f];
+      const joins = f === 'from' ? (rows[k - 1] && rows[k - 1].toOk ? rows[k - 1].to : null) : (rows[k + 1] && rows[k + 1].fromOk ? rows[k + 1].from : null);
+      const other = r[f === 'from' ? 'to' : 'from'];   // a leg never departs and arrives at the same airport
+      const cands = [...codeCandidates(raw)].filter(([c]) => c !== other).map(([c, cost]) => ({ c, cost: cost - (c === joins ? 4 : 0) - (inChain.has(c) ? 2 : 0) - (learnedTargets.has(c) ? 2 : 0) }));
+      if (!cands.length) return;
+      cands.sort((a, b) => a.cost - b.cost);
+      r[f] = cands[0].c; r[f + 'Ok'] = true;
+      mark(r, f, raw, 'misread', cands.slice(1, 4).map(x => x.c));
+    }));
+    // pass 3: a leg that departs and arrives at the same airport has one code wrong: the end that does not join the
+    // route is re-read (the arrival when the departure joins the leg before, otherwise the departure)
+    rows.forEach((r, k) => {
+      if (!r.from || r.from !== r.to) return;
+      const p = rows[k - 1], n = rows[k + 1];
+      const f = p && p.to === r.from ? 'to' : n && n.from === r.to ? 'from' : 'to';
+      const raw = r[f === 'from' ? 'rawFrom' : 'rawTo'] || r[f];
+      const joins = f === 'from' ? (p ? p.to : null) : (n ? n.from : null);
+      const keep = r[f === 'from' ? 'to' : 'from'];
+      const cands = [...codeCandidates(raw)].filter(([c]) => c !== keep)
+        .map(([c, cost]) => ({ c, cost: cost - (c === joins ? 4 : 0) - (inChain.has(c) ? 2 : 0) - (learnedTargets.has(c) ? 2 : 0) }))
+        .sort((a, b) => a.cost - b.cost);
+      if (joins && joins !== keep && !cands.some(x => x.c === joins)) cands.unshift({ c: joins, cost: 0 });
+      if (cands.length) { const was = r[f]; r[f] = cands[0].c; mark(r, f, was, 'same airport'); }
+    });
+    // pass 4: legs that do not join, where the two codes differ only by misreads
+    const weight = c => (inChain.has(c) ? 2 : 0) + (learnedTargets.has(c) ? 2 : 0) + rows.reduce((n, r) => n + (r.from === c) + (r.to === c), 0);
+    rows.forEach((r, k) => {
+      const p = rows[k - 1];
+      if (!p) return;
+      if (!r.from && p.to) { r.from = p.to; mark(r, 'from', '', 'filled'); return; }
+      if (sameButMisread(p.to, r.from)) {
+        const keep = weight(p.to) >= weight(r.from) ? p.to : r.from;
+        if (p.to !== keep) { const was = p.to; p.to = keep; mark(p, 'to', was, 'joined'); }
+        if (r.from !== keep) { const was = r.from; r.from = keep; mark(r, 'from', was, 'joined'); }
+      }
+    });
+    return rows;
+  }
+  // a read leg remembers what the AI read, so a correction you make can be learned
+  function legFromRow(r, typeFallback) {
+    const l = leg(R.DEP_TYPES.includes(r.type) ? r.type : typeFallback || 'PAX', r.from, r.to, r.off || '', r.on || '');
+    if (r.rawFrom) l.aiFrom = r.rawFrom;
+    if (r.rawTo) l.aiTo = r.rawTo;
+    return l;
+  }
+  // when you change a code the AI read, that correction is learned for next time
+  function learnCodeFix(l, f, val) {
+    const raw = l[f === 'from' ? 'aiFrom' : 'aiTo'];
+    const a = R.airport(String(val || '').trim());
+    if (!raw || !a || raw === a.icao || String(val).trim().length < 4) return;
+    // only learn real misreads: the code read was not an airport, or the two differ only by look-alike characters
+    // (so changing a correctly read EDDF to EDDH because the plan changed teaches nothing)
+    if (isIcao(raw) && !sameButMisread(raw, a.icao)) return;
+    const learned = loadFixes();
+    if (learned[raw] === a.icao) return;
+    learned[raw] = a.icao;
+    saveJSON(CODE_FIX_KEY, learned);
+    toast(`Learned: a screenshot code read as ${raw} will be ${a.icao} from now on.`, { tone: 'ok', action: 'Forget', run: () => { const m = loadFixes(); delete m[raw]; saveJSON(CODE_FIX_KEY, m); } });
   }
 
   /* The AI sometimes pairs the labels of neighbouring bars wrongly (a departure taken from the next bar),
@@ -3033,20 +3167,47 @@
     return out;
   }
 
+  // a light sharpening pass after enlarging (unsharp mask with a 3x3 kernel)
+  function sharpen(g, w, h) {
+    const src = g.getImageData(0, 0, w, h), s = src.data, out = g.createImageData(w, h), d = out.data;
+    const amt = 0.6;   // 0 = none, 1 = strong
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const p = (y * w + x) * 4;
+        if (x === 0 || y === 0 || x === w - 1 || y === h - 1) { d[p] = s[p]; d[p + 1] = s[p + 1]; d[p + 2] = s[p + 2]; d[p + 3] = 255; continue; }
+        for (let ch = 0; ch < 3; ch++) {
+          const c0 = s[p + ch];
+          const blur = (s[p - 4 + ch] + s[p + 4 + ch] + s[p - w * 4 + ch] + s[p + w * 4 + ch]) / 4;
+          d[p + ch] = Math.max(0, Math.min(255, c0 + amt * (c0 - blur) * 2));
+        }
+        d[p + 3] = 255;
+      }
+    }
+    g.putImageData(out, 0, 0);
+  }
   // shrink a picture before sending it (faster, and well inside the size limit)
   function imageToDataUrl(file) {
     return new Promise((resolve, reject) => {
       const img = new Image();
       const url = URL.createObjectURL(file);
       img.onload = () => {
-        const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        // small screenshots are enlarged (up to 3x) so the letters are bigger; big ones are kept under 2000 px
+        const long = Math.max(img.naturalWidth, img.naturalHeight);
+        const k = long < 1400 ? Math.min(3, 1800 / long) : Math.min(1, 2000 / long);
         const c = document.createElement('canvas');
         c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
         const g = c.getContext('2d');
         g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+        g.filter = 'contrast(125%)';    // crisper text against coloured bars
         g.drawImage(img, 0, 0, c.width, c.height);
+        g.filter = 'none';
+        if (k > 1.05) sharpen(g, c.width, c.height);
         URL.revokeObjectURL(url);
-        resolve(c.toDataURL('image/jpeg', 0.88));
+        // PNG keeps letter edges clean; JPEG only if the PNG would be too large to send
+        let out = c.toDataURL('image/png');
+        if (out.length > 5.5e6) out = c.toDataURL('image/jpeg', 0.92);
+        resolve(out);
       };
       img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That file is not an image the browser can open.')); };
       img.src = url;
@@ -3067,7 +3228,7 @@
         : 'Reading screenshots needs the AI on your Cloudflare website, which this page cannot reach. You can paste the schedule as text instead.');
     } finally { clearTimeout(timer); }
     if (!res.ok || !data || !data.ok) throw new Error((data && data.error) || `The reader answered ${res.status}.`);
-    const rows = fixLegOrder(rowsFromAi(data.legs));
+    const rows = fixLegOrder(fixCodes(rowsFromAi(data.legs)));
     rows.localTimes = String(data.times || '').toUpperCase() === 'LT';   // the screenshot says its times are local
     return rows;
   }
@@ -3119,7 +3280,7 @@
         const fix = t => { const tod = R.parseHM(t); if (!Number.isFinite(tod)) return null; let a = base + tod; while (prev != null && a < prev) a += R.DAY; prev = a; return a; };
         const off = fix(r.off), on = fix(r.on);
         if (k === 0 && off != null) firstOff = off;
-        return leg(R.DEP_TYPES.includes(r.type) ? r.type : 'PAX', r.from, r.to, off != null ? hm(off) : '', on != null ? hm(on) : '');
+        return Object.assign(legFromRow(r), { off: off != null ? hm(off) : '', on: on != null ? hm(on) : '' });
       });
       return { legs, date: firstOff != null ? isoOf(firstOff) : date };
     };
@@ -3132,7 +3293,7 @@
       const i = +preT[1], day = state.days[i];
       if (!day) return null;
       pinFirstLeg(i);
-      const read = rows.map(r => leg(R.DEP_TYPES.includes(r.type) ? r.type : 'PAX', r.from, r.to, r.off || '', r.on || ''));
+      const read = rows.map(r => legFromRow(r));
       day.legs.splice(0, 0, ...read);
       if (rows[0].date) day.date = rows[0].date;
       afterInsert(i, 0, read.length);
@@ -3141,14 +3302,14 @@
       // "+" at the end of a lane: the flights read are added after the last leg
       const i = +addT[1], day = state.days[i];
       if (!day) return null;
-      rows.forEach(r => day.legs.push(leg(R.DEP_TYPES.includes(r.type) ? r.type : 'PAX', r.from, r.to, r.off || '', r.on || '')));
+      rows.forEach(r => day.legs.push(legFromRow(r)));
       day.sectors = '';
       touched.push(i);
     } else if (legT) {
       // one leg: the read flight(s) replace that leg; more than one are inserted after it
       const i = +legT[1], j = +legT[2], day = state.days[i];
       if (!day || !day.legs[j]) return null;
-      const read = rows.map(r => leg(R.DEP_TYPES.includes(r.type) ? r.type : day.legs[j].type, r.from, r.to, r.off || '', r.on || ''));
+      const read = rows.map(r => legFromRow(r, day.legs[j].type));
       day.legs.splice(j, 1, ...read);
       if (j === 0) {
         if (rows[0].date) day.date = rows[0].date;
@@ -3239,7 +3400,8 @@
         const where = /^(leg|add):/.test(String(target)) ? dayName(target)
           : touched.length > 1 ? `Days ${touched[0] + 1}–${touched[touched.length - 1] + 1}` : `Day ${touched[0] + 1}`;
         const lt = rows.localTimes ? ' The screenshot looks like local time: the times were read as UTC, so check them.' : '';
-        const ro = (rows.reordered ? ' Some times were paired up again so the legs follow each other without overlapping: check them.' : '') + restSplitNote();
+        const nFix = rows.reduce((n, r) => n + (r.fix ? Object.keys(r.fix).length : 0), 0);
+        const ro = (rows.reordered ? ' Some times were paired up again so the legs follow each other without overlapping: check them.' : '') + restSplitNote() + (nFix ? ` ${nFix} airport ${nFix === 1 ? 'code was' : 'codes were'} matched to the closest real airport.` : '');
         toast(`${where}: ${n} ${n === 1 ? 'flight' : 'flights'} read.${unknown ? ' Some airport codes were not found, check the red boxes.' : lt || ro ? '' : ' Check them in the table or the timeline.'}${lt}${ro}`,
           { tone: unknown || lt || ro ? 'watch' : 'ok', action: 'Undo', run: undo, ms: lt || ro ? 16000 : 12000 });
         if (touched.length === 1 && target !== 'new') {
@@ -3299,7 +3461,7 @@
           <p class="rd-status" id="rd-status" role="status"></p>
         </div>
         <footer class="rd-foot">
-          <span class="muted rd-tip">Tip: click in a day (card, table or timeline) and press <kbd>Ctrl</kbd>+<kbd>V</kbd> to skip this window.</span>
+          <span class="muted rd-tip">Tip: click in a day (card, table or timeline) and press <kbd>Ctrl</kbd>+<kbd>V</kbd> to skip this window.${Object.keys(loadFixes()).length ? ` · Learned code fixes: ${Object.keys(loadFixes()).length} <button type="button" class="link-btn" data-rd="forget-fixes" title="${esc(Object.entries(loadFixes()).map(([a, b]) => a + ' → ' + b).join(', '))}">Forget them</button>` : ''}</span>
           <span class="rd-actions">
             <button type="button" class="btn ghost" data-rd="close">Cancel</button>
             <button type="button" class="btn" data-rd="text" id="rd-apply" disabled>Add the flights</button>
@@ -3312,6 +3474,7 @@
     back.addEventListener('click', e => {
       const b = e.target.closest('[data-rd]');
       if (e.target === back || (b && b.dataset.rd === 'close')) { closeReader(); return; }
+      if (b && b.dataset.rd === 'forget-fixes') { saveJSON(CODE_FIX_KEY, {}); b.parentNode.innerHTML = 'Learned code fixes cleared.'; return; }
       if (b && b.dataset.rd === 'text') {
         const t = pickTarget(), rows = reader.rows;
         closeReader();
