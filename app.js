@@ -58,14 +58,18 @@
     const show = (x, label) => {
       if (!x) return `<div class="kv"><dt>${label}</dt><dd><span class="muted">no duty before</span></dd></div>`;
       if (x.open) return `<div class="kv"><dt>${label}</dt><dd><span class="muted">no limit</span></dd></div>`;
-      if (x.t == null) return `<div class="kv"><dt>${label}</dt><dd><span class="tone-bad">not possible</span></dd></div>`;
+      if (x.t == null) return `<div class="kv"><dt>${label}</dt><dd><span class="tone-bad">not possible</span></dd></div>`;   // (binding when the rest after is short at any check-in)
       const room = r.ci - x.t;   // > 0: the check-in could be this much earlier
       return `<div class="kv"><dt>${label}</dt><dd${x.none ? ' title="Later than leg 1 off-block minus the standard report: not reachable with this departure"' : ''}>${clock(x.t, r.dateAbs, r, firstDep(r))}${x.none ? ' <span class="tone-bad lob-none">after the latest report</span>' : ''} <span class="lob-room ${room < 0 ? 'tone-bad' : ''}">${signed(room)}</span></dd></div>`;
     };
+    const after = !E.restAfter ? `<div class="kv"><dt>Rest after</dt><dd><span class="muted">no next check-in</span></dd></div>`
+      : E.restAfter.none && E.restAfter.t == null ? `<div class="kv"><dt>Rest after</dt><dd><span class="tone-bad">short at any check-in</span></dd></div>`
+      : show(E.restAfter, 'Rest after');
     return `<section class="calc-group lob-group"><h3>Earliest check-in <span class="muted lob-sub">flights fixed</span></h3><dl>
-      ${show(E.fdp, 'FDP only')}
-      ${E.dp ? show(E.dp, 'DP only') : ''}
-      ${show(E.rest, 'Rest only')}
+      ${show(E.fdp, 'FDP')}
+      ${E.dp ? show(E.dp, 'DP') : ''}
+      ${show(E.rest, 'Rest before')}
+      ${after}
       ${show(E.binding, `Binding <span class="lob-by">${esc(E.by)}</span>`)}
     </dl></section>`;
   }
@@ -490,6 +494,8 @@
 
   function renderChain() {
     const n = state.days.length;
+    picked.clear();   // days or legs may have changed: start a fresh selection
+    const pb = byId('pick-bar'); if (pb) pb.remove();
     forgetOuts();
     $('#chain').innerHTML = state.days.map((d, i) => dayCard(i, d, i === n - 1)).join('') +
       `<div class="chain-end"><button type="button" class="btn ghost" data-act="add-day" id="btn-add-day-end">+ Add duty day</button></div>`;
@@ -708,7 +714,7 @@
 
   // Live readout next to whatever is being dragged
   function dragBubbleHTML(r, i, X) {
-    const names = { ci: 'Check-in', ci2: '2nd check-in', off: 'Off-block', on: 'On-block', leg: `Leg ${drag.j + 1}`, duty: `Day ${i + 1}` };
+    const names = { ci: 'Check-in', ci2: '2nd check-in', off: 'Off-block', on: 'On-block', leg: `Leg ${drag.j + 1}`, duty: `Day ${i + 1}`, multi: `${drag.base && drag.base.length} legs` };
     const at = drag.kind === 'duty' ? r.ci : drag.kind === 'leg' ? r.legTimes[drag.j].off : drag.cur;
     const atApt = drag.kind === 'on' ? arrApt(r, drag.j) : drag.kind === 'ci2' ? arrApt(r, drag.j - 1) : drag.kind === 'ci' || drag.kind === 'duty' ? firstDep(r) : depApt(r, drag.j);
     const prev = lastResults[i - 1];
@@ -811,7 +817,7 @@
         } else if (j > 0 && t.ground != null) {
           g += `<div class="ct-turn ${t.ground < 0 ? 'bad' : ''}" style="left:${X(lt[j - 1].on)}px;width:${W(lt[j - 1].on, t.off)}px" title="Turnaround ${dur(t.ground)}"></div>`;
         }
-        g += `<button type="button" class="ct-seg ct-leg ${TYPE_CLASS(l.type)}${drag && drag.kind === 'leg' && drag.i === i && drag.j === j ? ' dragging' : ''}${reportDay === i && reportLeg === j ? ' is-sel' : ''}${menuLeg && menuLeg.i === i && menuLeg.j === j ? ' is-menu' : ''}" id="lg-${i}-${j}" data-goto-leg="${j}" data-day="${i}" style="left:${X(t.off)}px;width:${W(t.off, t.on)}px" title="Day ${i + 1} leg ${j + 1} · ${esc(legCodes(l))} · ${vtz(t.off, r, t.from)} – ${vtz(t.on, r, t.to)} · ${dur(t.block)}. Click: type and options · double-click: day report."><span class="lg-r">${esc(legCodes(l))}</span><span class="lg-t">${vt(t.off, r, t.from)}–${vt(t.on, r, t.to)}</span></button>`;
+        g += `<button type="button" class="ct-seg ct-leg ${TYPE_CLASS(l.type)}${drag && ((drag.kind === 'leg' && drag.i === i && drag.j === j) || (drag.kind === 'multi' && picked.has(pk(i, j)))) ? ' dragging' : ''}${picked.has(pk(i, j)) ? ' is-picked' : ''}${reportDay === i && reportLeg === j ? ' is-sel' : ''}${menuLeg && menuLeg.i === i && menuLeg.j === j ? ' is-menu' : ''}" id="lg-${i}-${j}" data-goto-leg="${j}" data-day="${i}" style="left:${X(t.off)}px;width:${W(t.off, t.on)}px" title="Day ${i + 1} leg ${j + 1} · ${esc(legCodes(l))} · ${vtz(t.off, r, t.from)} – ${vtz(t.on, r, t.to)} · ${dur(t.block)}. Click: type and options · Ctrl/Shift+click: select several legs · double-click: day report."><span class="lg-r">${esc(legCodes(l))}</span><span class="lg-t">${vt(t.off, r, t.from)}–${vt(t.on, r, t.to)}</span></button>`;
         if (day.legs.length > 1) g += `<button type="button" class="ct-leg-del" data-act="tl-del-leg" data-day="${i}" data-leg="${j}" style="left:${X(t.on)}px" title="Delete leg ${j + 1}" aria-label="Delete day ${i + 1} leg ${j + 1}">×</button>`;
         g += handle('off', i, j, t.off, `Day ${i + 1} leg ${j + 1} off-block`);
         g += handle('on', i, j, t.on, `Day ${i + 1} leg ${j + 1} on-block`);
@@ -957,7 +963,62 @@
     }
   }
 
-  /* ---------- dragging: options, magnetic snap, whole leg / whole duty, undo ---------- */
+  /* ---------- selecting several legs: Ctrl/Shift+click, or Shift+drag a box on empty space ---------- */
+  const picked = new Set();   // "i:j"
+  const pk = (i, j) => i + ':' + j;
+  function pickedList() {
+    return [...picked].map(k => k.split(':').map(Number)).filter(([i, j]) => state.days[i] && state.days[i].legs[j]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  }
+  function paintPicked() {
+    document.querySelectorAll('.ct-leg').forEach(b => b.classList.toggle('is-picked', picked.has(pk(+b.dataset.day, +b.dataset.gotoLeg))));
+    let bar = byId('pick-bar');
+    const n = pickedList().length;
+    if (!n) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = 'pick-bar'; bar.className = 'pick-bar'; bar.setAttribute('role', 'status');
+      const host = document.querySelector('.chain-tl .ctl-stage') || document.querySelector('.chain-tl');
+      host.appendChild(bar);
+      bar.addEventListener('click', e => {
+        const b = e.target.closest('[data-pick]');
+        if (!b) return;
+        if (b.dataset.pick === 'clear') clearPicked();
+        else nudgePicked(+b.dataset.pick);
+      });
+    }
+    bar.innerHTML = `<b>${n} ${n === 1 ? 'leg' : 'legs'} selected</b><span class="muted">drag one to move all · ← → nudge 5 min (Shift 1 min) · Esc clears</span>
+      <span class="pick-btns"><button type="button" class="icon-btn" data-pick="-5" title="5 minutes earlier">−5</button><button type="button" class="icon-btn" data-pick="5" title="5 minutes later">+5</button><button type="button" class="link-btn" data-pick="clear">Clear</button></span>`;
+  }
+  function clearPicked() { if (!picked.size) return; picked.clear(); paintPicked(); }
+  function togglePicked(i, j) { const k = pk(i, j); if (picked.has(k)) picked.delete(k); else picked.add(k); paintPicked(); }
+  // where every selected leg is now (typed times are written for all of them when they move)
+  function pickedBase() {
+    return pickedList().map(([i, j]) => { const t = lastResults[i].legTimes[j]; return { i, j, off: t.off, on: t.on }; });
+  }
+  function applyPicked(base, delta) {
+    const isoOf = a => new Date(Math.floor(a / R.DAY) * R.DAY * 60000).toISOString().slice(0, 10);
+    base.forEach(b => {
+      const day = state.days[b.i], l = day.legs[b.j];
+      if (b.j === 0) {
+        const res = lastResults[b.i];
+        if (res && res.ciCustom) day.date = isoOf(b.off + delta);
+        else if (R.isLockedType(l.type) || !Number.isFinite(R.parseHM(day.ci))) { day.date = isoOf(b.off + delta); day.ci = ''; }
+      }
+      l.off = hm(b.off + delta); l.turn = '';
+      l.on = hm(b.on + delta);
+    });
+    save();
+    update();
+  }
+  function nudgePicked(min) {
+    const base = pickedBase();
+    if (!base.length) return;
+    pushHistory();
+    applyPicked(base, min);
+    paintPicked();
+  }
+
+  /* ---------- dragging: magnetic snap, whole leg / whole duty, undo ---------- */
+  // Drag settings (folded away under "⚙ Drag settings", kept as a fallback). Selecting several legs works with any of them.
   const dragOpts = Object.assign({ leg: true, duty: true, magnet: true, step: 5, ripple: false, ghost: true, legal: false, cursor: true }, loadJSON('dutychain.dragOpts') || {});
   const saveDragOpts = () => saveJSON('dutychain.dragOpts', dragOpts);
 
@@ -1081,6 +1142,7 @@
   // Apply the current drag to a time; used for real moves and for quiet trials
   function doApply(a) {
     if (drag.kind === 'duty') applyDuty(drag.i, drag.base, a - drag.abs0);
+    else if (drag.kind === 'multi') applyPicked(drag.base, a - drag.abs0);
     else if (drag.kind === 'leg') applyLeg(drag.i, drag.j, drag.base, a);
     else applyTime(drag.kind, drag.i, drag.j, a, true);
     if (dragOpts.ripple && drag.ripple && drag.ripple.later.length) {
@@ -1571,6 +1633,8 @@
       { sep: true },
       { label: 'Open day report', hint: 'double-click', run: () => openReport(i, j) },
       { label: 'Read screenshot into this leg…', hint: 'or Ctrl+V now', run: () => readForLeg(i, j) },
+      { label: picked.has(pk(i, j)) ? 'Unselect this leg' : 'Select this leg', hint: 'Ctrl+click', run: () => togglePicked(i, j) },
+      ...(j < n - 1 ? [{ label: 'Select this and later legs', hint: `legs ${j + 1}–${n}`, run: () => { for (let k = j; k < n; k++) picked.add(pk(i, k)); paintPicked(); } }] : []),
       { label: 'Add a leg before', hint: 'blank, 1:00', run: () => insertBlankLeg(i, j, 'before') },
       { label: 'Add a leg after', hint: 'blank, 1:00', run: () => insertBlankLeg(i, j, 'after') },
       { label: 'Edit off-block…', hint: hm(t.off) + ' UTC', run: () => { const h = byId(`h-off-${i}-${j}`); if (h) openEditor(h); } },
@@ -1663,6 +1727,7 @@
     let pan = null;          // panning the timeline by dragging empty space
     let frame = 0, lastX = 0, mods = { shift: false, alt: false }, edgeLoop = 0;
     let suppressClick = false;
+    let band = null;         // Shift + drag selection box
 
     const beginDrag = (d, e) => {
       closeMenu();
@@ -1700,9 +1765,21 @@
       }
       if (e.target.closest('input, select, a, .ct-add-leg, .ct-leg-del')) return;
       const legBtn = e.target.closest('[data-goto-leg]');
+      if (legBtn && (e.ctrlKey || e.metaKey || e.shiftKey)) {
+        // Ctrl / Shift + click: add the leg to the selection (or take it out)
+        e.preventDefault();
+        togglePicked(+legBtn.dataset.day, +legBtn.dataset.gotoLeg);
+        suppressClick = true;
+        return;
+      }
       if (legBtn && dragOpts.leg) {
         const i = +legBtn.dataset.day, j = +legBtn.dataset.gotoLeg;
         const t = lastResults[i].legTimes[j];
+        if (picked.has(pk(i, j)) && picked.size > 1) {
+          // a selected leg: all selected legs move together
+          pending = { kind: 'multi', i, j, id: legBtn.id, abs0: t.off, base: pickedBase(), sx: e.clientX };
+          return;
+        }
         pending = { kind: 'leg', i, j, id: legBtn.id, abs0: t.off, base: { off: t.off, on: t.on, onTyped: Number.isFinite(R.parseHM(state.days[i].legs[j].on)) }, sx: e.clientX };
         return;
       }
@@ -1712,8 +1789,22 @@
         pending = { kind: 'duty', i, j: 0, id: `tab-${i}`, abs0: lastResults[i].ci, base: dutyAnchor(i), sx: e.clientX };
         return;
       }
-      // empty space: drag to pan the timeline (mouse; touch already pans)
+      // Shift + drag on empty space: draw a box to select the legs in it
+      if (e.pointerType === 'mouse' && e.shiftKey && !e.target.closest('button, .ct-tab')) {
+        const cv = sc.querySelector('.ct-canvas');
+        if (cv) {
+          const rc = cv.getBoundingClientRect();
+          e.preventDefault();   // no text selection while drawing the box
+          band = { x0: e.clientX - rc.left, y0: e.clientY - rc.top, el: document.createElement('div') };
+          band.el.className = 'pick-band';
+          cv.appendChild(band.el);
+          sc.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+      // empty space: drag to pan the timeline (mouse; touch already pans); a plain click clears the selection
       if (e.pointerType === 'mouse' && !e.target.closest('button, .ct-tab')) {
+        clearPicked();
         pan = { x0: e.clientX, s0: sc.scrollLeft };
         sc.setPointerCapture(e.pointerId);
         sc.classList.add('is-panning');
@@ -1734,7 +1825,7 @@
         // the pull is measured on screen (about 14 px), so it feels the same at every zoom
         const reach = 14 / ppm;
         let best = null;
-        snapTargets(drag.kind, drag.i, drag.j).forEach(tg => {
+        snapTargets(drag.kind === 'multi' ? 'leg' : drag.kind, drag.i, drag.j).forEach(tg => {
           const d = Math.abs(tg.t - abs);
           if (d <= reach && (!best || d < best.d)) best = { d, tg };
         });
@@ -1797,6 +1888,13 @@
         beginDrag(p, { clientX: p.sx, pointerId: e.pointerId });
       }
       if (pan) { sc.scrollLeft = pan.s0 - (e.clientX - pan.x0); return; }
+      if (band) {
+        const rc = sc.querySelector('.ct-canvas').getBoundingClientRect();
+        const x = e.clientX - rc.left, y = e.clientY - rc.top;
+        Object.assign(band.el.style, { left: Math.min(x, band.x0) + 'px', top: Math.min(y, band.y0) + 'px', width: Math.abs(x - band.x0) + 'px', height: Math.abs(y - band.y0) + 'px' });
+        band.x1 = e.clientX; band.y1 = e.clientY;
+        return;
+      }
       if (!drag) { moveCursor(e); return; }
       lastX = e.clientX;
       mods = { shift: e.shiftKey, alt: e.altKey };
@@ -1848,6 +1946,20 @@
     const end = () => {
       pending = null;
       if (pan) { pan = null; sc.classList.remove('is-panning'); return; }
+      if (band) {
+        const box = band.el.getBoundingClientRect();
+        band.el.remove();
+        if (box.width > 4 || box.height > 4) {
+          sc.querySelectorAll('.ct-leg').forEach(b => {
+            const r2 = b.getBoundingClientRect();
+            if (r2.right > box.left && r2.left < box.right && r2.bottom > box.top && r2.top < box.bottom) picked.add(pk(+b.dataset.day, +b.dataset.gotoLeg));
+          });
+          paintPicked();
+          suppressClick = true;
+        }
+        band = null;
+        return;
+      }
       if (edgeLoop) { cancelAnimationFrame(edgeLoop); edgeLoop = 0; }
       if (!drag) return;
       if (frame) { cancelAnimationFrame(frame); process(); }
@@ -1900,7 +2012,13 @@
     });
     // (a press on the flight whose menu is open is left to its click, which closes the menu)
     document.addEventListener('pointerdown', e => { if (!e.target.closest('.ct-menu') && !e.target.closest('.ct-leg.is-menu')) closeMenu(); }, true);
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); clearPicked(); } });
+    document.addEventListener('keydown', e => {
+      if (!picked.size || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      if (e.target.closest('input, select, textarea, [contenteditable], [data-drag]')) return;
+      e.preventDefault();
+      nudgePicked((e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 1 : 5));
+    });
     window.addEventListener('scroll', closeMenu, { passive: true });
     sc.addEventListener('scroll', () => { syncOverview(); closeMenu(); }, { passive: true });
     // overview: click or drag to move the view
@@ -2074,8 +2192,8 @@
     results.forEach((r, i) => {
       const keep = drag && i !== drag.i && i !== drag.i - 1 && prevLob.length === results.length && prevLob[i] !== undefined;
       r.lob = keep ? prevLob[i] : r.complete ? R.latestOnBlocks(state.days, i, est) : null;
-      // earliest check-in depends on this day and the one before it
-      const keepE = drag && i !== drag.i && i !== drag.i + 1 && prevEci.length === results.length && prevEci[i] !== undefined;
+      // earliest check-in depends on this day, the one before it (rest before) and the next check-in (rest after)
+      const keepE = drag && i !== drag.i && i !== drag.i + 1 && i !== drag.i - 1 && prevEci.length === results.length && prevEci[i] !== undefined;
       r.eci = keepE ? prevEci[i] : r.complete ? R.earliestCheckIns(state.days, i, est) : null;
     });
     renderChainTimeline(results);

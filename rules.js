@@ -391,6 +391,7 @@
       if (Number.isNaN(l.turn)) r.errors.push(`Leg ${j + 1}: turnaround must be H:MM.`);
       if (l.fromCode && !l.from) r.warnings.push(`Leg ${j + 1}: airport ${l.fromCode} not found.`);
       if (l.toCode && !l.to) r.warnings.push(`Leg ${j + 1}: airport ${l.toCode} not found.`);
+      if (l.fromCode && l.fromCode === l.toCode) r.warnings.push(`Leg ${j + 1} departs and arrives at ${l.fromCode}: check the airport codes.`);
       if (j > 0 && legs[j - 1].toCode && l.fromCode && legs[j - 1].toCode !== l.fromCode) {
         r.warnings.push(`Leg ${j + 1} departs ${l.fromCode} but leg ${j} arrived at ${legs[j - 1].toCode}.`);
       }
@@ -737,10 +738,12 @@
   /* ---------- earliest check-in (the Excel Quick Check "solve for earliest check-in") ----------
      With the flights where they are, the earliest check-in for duty i that keeps
        duty: FDP within Max FDP (Max FDP is re-worked for every try, so WOCL is included) and, on a split, DP within Max DP
-       rest: at or after the earliest legal check-in after the previous duty (min rest + CP)
-       binding: the later of the two
+       rest (before): at or after the earliest legal check-in after the previous duty (min rest + CP)
+       restAfter: the duty still leaves min rest + CP before the next check-in, which stays where it is (Excel Quick
+         Check): an earlier check-in makes the duty longer, and a duty longer than the rest floor needs more rest
+       binding: the latest of these
      Each is { t } or { none: true, t } when t is later than the latest possible check-in (leg 1 off-block - standard report). */
-  function earliestCheckIns(days, i, est) {
+  function earliestCheckIns(days, i, est, opts) {
     const day = days[i];
     const base = computeDuty(day, est);
     if (!base || !base.complete) return null;
@@ -771,6 +774,27 @@
     const later = (a, b) => !b || b.open || b.t == null ? a : !a || a.open || a.t == null ? b : b.t > a.t ? b : a;
     let duty = fdp, dutyBy = 'FDP';
     if (dp && later(fdp, dp) === dp && dp !== fdp) { duty = dp; dutyBy = 'DP'; }
+    let restAfter = null;
+    {
+      const withNext = computeChain(days.slice(i, i + 2), est)[0];
+      if (withNext && withNext.complete && withNext.schedCi != null) {
+        const sched = withNext.schedCi;
+        const pass = r => r.complete && r.eciCp != null && r.eciCp <= sched;
+        // when even the latest check-in is short: the check-in that would fit, if the rest depends on the duty length;
+        // otherwise (the rest floor applies) no check-in helps
+        restAfter = search(pass, r => {
+          if (r.eciCp == null) return null;
+          // the shortest rest this duty can ever need: the rest floor (+ extension add) + CP
+          const floor = restFloor(r.hb, r.tzr, r.maxTz);
+          if (typeof floor === 'string') return null;
+          const minNeed = Math.min(floor + (r.ext ? r.extRestAdd : 0), tzrAtHome(r.hb, r.tzr) ? Infinity : REF.Rest_Cap);
+          const minCp = r.posOnly ? 0 : cpr(minNeed, r.hb, r.tzr, '');
+          if (r.co + minNeed + minCp > sched) return null;   // short even with the shortest possible duty
+          return r.ci + (r.eciCp - sched);                    // the rest shrinks 1:1 with the duty down to the floor
+        });
+        restAfter.sched = sched;
+      }
+    }
     let rest = null;
     if (i > 0) {
       const prev = computeChain(days.slice(i - 1, i + 1), est)[0];
@@ -778,7 +802,10 @@
     }
     let binding = duty, by = dutyBy;
     if (rest && later(binding, rest) === rest && rest !== binding) { binding = rest; by = 'Rest'; }
-    return { fdp, dp, duty, dutyBy, rest, binding, by, latest, current: base.ci };
+    if (restAfter && later(binding, restAfter) === restAfter && restAfter !== binding) { binding = restAfter; by = 'Rest after'; }
+    // nothing works when the rest after is short whatever the check-in
+    if (restAfter && restAfter.none && restAfter.t == null) { binding = restAfter; by = 'Rest after'; }
+    return { fdp, dp, duty, dutyBy, rest, restAfter, binding, by, latest, current: base.ci };
   }
 
   const fmtClock = abs => { const m = mod(Math.round(abs)); return String(Math.floor(m / H)).padStart(2, '0') + ':' + String(m % H).padStart(2, '0'); };

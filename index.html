@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261109j">
+<link rel="stylesheet" href="styles.css?v=20261110f">
 <script>try { var t = localStorage.getItem('dutychain.theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
@@ -73,15 +73,12 @@
     <div class="ctl-tips" id="ctl-tips" hidden>
       <b>Tips &amp; shortcuts</b>
       <ul>
-        <li>"+" before the check-in or after the last leg: add a leg there (blank, from a screenshot or text) · click a flight: add a leg before or after it, type, split duty, read a screenshot into that leg, open its day · double-click a flight: open its day under the lane</li>
-        <li>Click the hatched report bar to type a new check-in · drag the round knob = check-in (on Ferry, PAX and Positioning it sets an extra report that moves with the departure) · either end of a flight = off-/on-block · the bar = whole leg · the day tab = whole duty</li>
-        <li>Rest the mouse on a day tab for a quick summary · click it for the full report under the lane</li>
-        <li>Right-click a day tab: swap the duty with the day before or after, put a new blank day here, extra report for maintenance (+0:15 … +1:00), zoom, add a leg, delete the day</li>
-        <li><kbd>Shift</kbd> while dragging = 1-minute steps · <kbd>Alt</kbd> = ignore the magnet</li>
-        <li>Double-click a knob or flight end to type a time · arrow keys nudge a focused knob</li>
-        <li><kbd>Ctrl</kbd> + scroll = zoom · drag empty space = pan (slide sideways) · double-click a day tab = zoom to it</li>
-        <li><kbd>Ctrl</kbd>+<kbd>V</kbd> a screenshot anywhere outside a text box to read a schedule (with a flight's menu open: into that leg) · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo</li>
-        <li><kbd>?</kbd> shows or hides these tips</li>
+        <li>Drag a flight to move it · drag either end to change its off- or on-block · drag the round knob to change the check-in · drag the day tab to move the whole duty</li>
+        <li>Several legs: <kbd>Ctrl</kbd>/<kbd>Shift</kbd> + click each one, or <kbd>Shift</kbd> + drag a box on empty space; then drag one of them to move them all, or use <kbd>←</kbd> <kbd>→</kbd> (5 min, with <kbd>Shift</kbd> 1 min) · <kbd>Esc</kbd> clears</li>
+        <li>Snaps to useful times (standard turnaround, Max FDP, shortest split…) · <kbd>Shift</kbd> while dragging = 1-minute steps · <kbd>Alt</kbd> = no snapping · ⚙ Drag settings: change how dragging behaves if something doesn't work as expected</li>
+        <li>Click a flight: type, select, add a leg before/after, split, screenshot · double-click: its day report</li>
+        <li>Click the report bar to type a check-in · hover a day tab for a summary, click it for the full report, right-click for more</li>
+        <li><kbd>Ctrl</kbd> + scroll = zoom · drag empty space = pan · <kbd>Ctrl</kbd>+<kbd>V</kbd> a screenshot anywhere · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>?</kbd> shows these tips</li>
       </ul>
     </div>
     <div class="ctl-stage">
@@ -138,8 +135,8 @@
   </aside>
   </div>
 </div>
-<script src="airports.js?v=20261109j"></script>
-<script src="rules.js?v=20261109j"></script>
-<script src="app.js?v=20261109j"></script>
+<script src="airports.js?v=20261110f"></script>
+<script src="rules.js?v=20261110f"></script>
+<script src="app.js?v=20261110f"></script>
 </body>
 </html>

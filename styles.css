@@ -1118,3 +1118,26 @@ button.ct-report:hover span { background: var(--accent); }
 .ct-eci > span small { font: 700 9.5px/1 var(--f-display); letter-spacing: .12em; text-transform: uppercase; opacity: .85; }
 .ct-eci > span i { font: 600 10px/1 var(--f-display); letter-spacing: .08em; text-transform: uppercase; font-style: normal; padding: 2px 5px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 25%, transparent); }
 .k-eci { width: 3px; height: 12px; background: var(--accent); border-radius: 0; }
+
+/* earliest check-in dialog */
+.ask-list { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+.ask-table { border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+.ask-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 4px 14px 4px 0; }
+.ask-table td { padding: 4px 12px 4px 0; font-family: var(--f-mono); }
+.ask-answer { font-size: 15px; }
+.ask-warn { color: var(--watch); }
+
+/* several legs selected */
+.ct-leg.is-picked { outline: 3px solid var(--accent); outline-offset: 2px; z-index: 4; }
+.ct-leg.is-picked::after { content: '✓'; position: absolute; top: -9px; left: -9px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--accent); color: var(--surface); font: 700 11px/18px var(--f-body); text-align: center; }
+.ct-leg { overflow: visible; }
+.ct-leg > span { overflow: hidden; }
+.pick-band { position: absolute; z-index: 8; border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; border-radius: 4px; }
+.ctl-stage { position: relative; }
+.pick-bar { position: sticky; bottom: 8px; left: 8px; z-index: 9; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; width: max-content; max-width: calc(100% - 16px);
+  margin: 8px 0 0 8px; padding: 6px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--accent);
+  box-shadow: 0 10px 24px -14px color-mix(in srgb, var(--ink) 70%, transparent); font-size: 12.5px; }
+.pick-bar .pick-btns { display: inline-flex; gap: 6px; align-items: center; }
+.pick-bar .icon-btn { width: auto; padding: 0 8px; font: 600 12px/26px var(--f-mono); }
+#ctl-canvas, .ct-canvas { user-select: none; -webkit-user-select: none; }

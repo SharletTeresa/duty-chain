@@ -7,14 +7,23 @@
 
 const SYSTEM = 'You read aircraft crew schedules from screenshots and reply with JSON only, no other text.';
 const PROMPT = `This is a screenshot of an aircraft crew schedule (one or more duty days).
-List every flight leg in the order it appears.
+It is often a timeline (Gantt chart): each flight is a bar, with the departure airport and off-block time
+written at the LEFT end of the bar (often above it) and the arrival airport and on-block time at the RIGHT end
+(often below it). Labels of neighbouring bars can sit close together: always take a bar's departure from its
+left end and its arrival from its right end.
+List every flight leg in time order (earliest first).
 Reply with ONLY one JSON object, exactly in this shape:
 {"legs":[{"date":"YYYY-MM-DD or null","from":"departure airport code","to":"arrival airport code","off":"HH:MM","on":"HH:MM","type":"PAX, Ferry, Positioning, Lineage or null"}],"times":"UTC, LT or unknown"}
 Rules:
 - off = departure / off-block time, on = arrival / on-block time, both 24-hour HH:MM. Use null if a time is not shown.
-- Copy airport codes exactly as written (4-letter ICAO such as EGCC, or 3-letter IATA such as MAN).
+- Check your answer: on each leg the on-block is after the off-block; each leg departs after the previous leg
+  arrives (legs never overlap); a leg normally departs from the airport where the previous leg arrived.
+- Ground times such as "15m ELLX" or "0h LYBE" between bars are not flights and not off/on times.
+- Airport codes are always 4-letter ICAO codes (such as EGCC); copy them exactly as written. ICAO codes are
+  letters only. Read each letter carefully: similar shapes are easily confused when blurred (Y/V/U, M/N/H, E/F, C/G,
+  O/D/Q, I/L/T, B/8, S/5, P/R). The arrival airport of one leg is normally the departure airport of the next.
 - "times" is "LT" only if the schedule says its times are local; "UTC" if it says UTC or Z; otherwise "unknown".
-- Do not invent flights. Ignore names, flight numbers, aircraft and any other text.`;
+- Do not invent flights. Ignore names, crew codes, flight numbers, aircraft and any other text.`;
 
 // Tried in order; if one fails or returns nothing usable, the next one is used.
 const MODELS = [
