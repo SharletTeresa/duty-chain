@@ -447,9 +447,6 @@
               <span class="wocl-tooltip" role="tooltip"><span class="wocl-reg-text">“The Window of Circadian Low (WOCL) is the period between 02.00 and 05.59. Within a band of three time zones the WOCL refers to home base time. Beyond these three time zones the WOCL refers to home base time for the first 48 hours after departure from home base time zone, and to local time thereafter.”</span><small class="wocl-short-note">Band of three time zones (+-1)</small></span>
             </span>
           </div>
-          <label class="inp"><span>Check-out</span>
-            <input class="field w-time" id="d${i}-checkout" data-day="${i}" data-field="checkout" value="${esc(d.checkout || '')}" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="Auto"></label>
-          <label class="switch co-mandatory"><input type="checkbox" id="d${i}-comand" data-day="${i}" data-field="checkoutMandatory"${d.checkoutMandatory ? ' checked' : ''}> Mandatory operational</label>
           <label class="inp"><span>Max TZ crossed <span class="xl">AF</span></span>
             <input class="field w-num" id="d${i}-maxtz" data-day="${i}" data-field="maxTz" value="${esc(d.maxTz)}" inputmode="decimal" maxlength="4" autocomplete="off" placeholder="-"></label>
           <div class="switches">
@@ -837,7 +834,7 @@
         g += handle('off', i, j, t.off, `Day ${i + 1} leg ${j + 1} off-block`);
         g += handle('on', i, j, t.on, `Day ${i + 1} leg ${j + 1} on-block`);
       });
-      if (r.co > r.on) g += `<button type="button" class="ct-seg ct-co${r.coCustom ? ' custom' : ''}${r.coMandatory ? ' mandatory' : ''}" data-co-edit="1" data-day="${i}" style="left:${X(r.on)}px;width:${W(r.on, r.co)}px" title="Check-out ${vtz(r.co, r, lastArr(r))}${r.coMandatory ? ' · mandatory operational: rest starts here' : r.lateCheckout ? ' · late C/O consumes available CP rest' : ' · normal check-out'}. Double-click to type."></button>`;
+      if (r.co > r.on) g += `<button type="button" class="ct-seg ct-co${r.coCustom ? ' custom' : ''}${r.coMandatory ? ' mandatory' : ''}" data-co-edit="1" data-day="${i}" style="left:${X(r.on)}px;width:${W(r.on, r.co)}px" title="Check-out ${vtz(r.co, r, lastArr(r))}. Click to type or drag the C/O handle."></button>`;
       g += handle('co', i, lt.length - 1, r.co, `Day ${i + 1} check-out`);
       const L = lobPick(r);
       if (L && L.t != null && !L.open) {
@@ -927,7 +924,7 @@
     const l0 = day.legs[0];
     if (kind === 'co') {
       const r = lastResults[i];
-      day.checkout = hm(Math.max(r.coNormal, abs));
+      day.checkout = hm(Math.max(r.coNormal != null ? r.coNormal : r.on, abs));
     } else if (kind === 'ci2') {
       const res = lastResults[i], sp = res.split;
       if (!sp) return;
@@ -2100,6 +2097,13 @@
     sc.addEventListener('scroll', hidePeek, { passive: true });
     sc.addEventListener('click', e => {
       if (suppressClick) { suppressClick = false; e.preventDefault(); return; }
+      const coBtn = e.target.closest('[data-co-edit]');
+      if (coBtn) {
+        e.preventDefault(); closeMenu();
+        const h = byId(`h-co-${coBtn.dataset.day}`);
+        if (h) openEditor(h, coBtn);
+        return;
+      }
       const repBtn = e.target.closest('[data-rep-edit]');
       if (repBtn) {
         // click the report bar to type the check-in (or pick a report length)
@@ -3001,7 +3005,7 @@
       const times = (up.match(/\b([01]?\d|2[0-3])[:.h]?[0-5]\d\b/g) || []).map(normTime).filter(Boolean);
       if (codes.length < 2) return;
       const threeLetter = codes[0].length === 3 && codes[1].length === 3;
-      rows.push({ use: true, type: normType(up) || (threeLetter ? 'Positioning' : 'PAX'), from: R.airport(codes[0]).icao, to: R.airport(codes[1]).icao, rawFrom: codes[0], rawTo: codes[1], off: times[0] || '', on: times[1] || '', date: date || lastDate, localTimes: threeLetter });
+      rows.push({ use: true, type: threeLetter ? 'Positioning' : (normType(up) || 'PAX'), from: R.airport(codes[0]).icao, to: R.airport(codes[1]).icao, rawFrom: codes[0], rawTo: codes[1], off: times[0] || '', on: times[1] || '', date: date || lastDate, iataSource: threeLetter, localTimes: threeLetter });
     });
     return rows;
   }
@@ -3010,9 +3014,9 @@
     return (Array.isArray(legs) ? legs : []).map(l => {
       const rf = raw(l.from), rt = raw(l.to), threeLetter = rf.length === 3 && rt.length === 3;
       const af = R.airport(rf), at = R.airport(rt);
-      return { use: true, type: normType(l.type) || (threeLetter ? 'Positioning' : 'PAX'),
+      return { use: true, type: threeLetter ? 'Positioning' : (normType(l.type) || 'PAX'),
         from: af ? af.icao : rf, to: at ? at.icao : rt, rawFrom: rf, rawTo: rt,
-        off: normTime(l.off), on: normTime(l.on), date: normDate(l.date), localTimes: threeLetter };
+        off: normTime(l.off), on: normTime(l.on), date: normDate(l.date), iataSource: threeLetter, localTimes: threeLetter };
     }).filter(r => r.from || r.to);
   }
 
@@ -3238,7 +3242,7 @@
     });
   }
 
-  // the reader asks Cloudflare AI (on the website) to read a screenshot; the times in it are UTC
+  // Screenshot rule: 3-letter IATA times are local and converted to UTC; 4-letter ICAO times are already UTC
   async function aiRead(file) {
     const dataUrl = await imageToDataUrl(file);
     const ctl = new AbortController();
@@ -3253,8 +3257,14 @@
     } finally { clearTimeout(timer); }
     if (!res.ok || !data || !data.ok) throw new Error((data && data.error) || `The reader answered ${res.status}.`);
     const rows = fixLegOrder(fixCodes(rowsFromAi(data.legs)));
-    rows.localTimes = String(data.times || '').toUpperCase() === 'LT';   // screenshot explicitly says its times are local
-    if (rows.localTimes) rows.forEach(r => { r.localTimes = true; });
+    // Per-leg code format is authoritative:
+    // 3-letter IATA = proceedings/Positioning + LOCAL times converted to UTC;
+    // 4-letter ICAO = UTC times, never local-time converted.
+    rows.forEach(r => {
+      r.localTimes = !!r.iataSource;
+      if (r.iataSource) r.type = 'Positioning';
+    });
+    rows.localTimes = rows.some(r => r.localTimes);
     return rows;
   }
 
@@ -3493,7 +3503,7 @@
         <label class="inp rd-target"><span>Put the flights into</span><select class="field" id="rd-target">${readerTargets(tgt)}</select></label>
         <div class="rd-drop" id="rd-drop">
           <p><b>Paste a screenshot</b> (<kbd>Ctrl</kbd>+<kbd>V</kbd>), drop an image here, or
-            <label class="link-btn rd-file">choose a file<input type="file" id="rd-file" accept="image/*" hidden></label>. Times are read as UTC.</p>
+            <label class="link-btn rd-file">choose a file<input type="file" id="rd-file" accept="image/*" hidden></label>. 3-letter IATA legs are proceedings/Positioning and their local times are converted to UTC. 4-letter ICAO leg times are always UTC.</p>
           <p class="rd-or">… or paste the schedule as text, one flight per line:</p>
           <textarea id="rd-text" rows="3" spellcheck="false" placeholder="19.10.2026  LKPR LFPB 08:00 10:30 PAX&#10;LFPB EGCC 13:15 15:25 Ferry"></textarea>
           <p class="rd-status" id="rd-status" role="status"></p>
