@@ -110,7 +110,7 @@
     return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10);
   }
   const leg = (type, from, to, off, on) => ({ type, from, to, off: off || '', on: on || '' });
-  const dutyDefaults = () => ({ ci: '', ciExtra: '', tz: '', maxTz: '', woclTz: R.REF.Default_TZ, woclAcclimatized: false, hb: false, ext: false, dutyType: 'std', breakAfter: 0, ci2: '', nextType: 'PAX', nextCi: '' });
+  const dutyDefaults = () => ({ ci: '', ciExtra: '', checkout: '', checkoutMandatory: false, tz: '', maxTz: '', woclTz: R.REF.Default_TZ, woclAcclimatized: false, hb: false, ext: false, dutyType: 'std', breakAfter: 0, ci2: '', nextType: 'PAX', nextCi: '' });
   const estDefaults = () => ({ speedKt: R.ESTIMATE.speedKt, allowance: R.ESTIMATE.allowance, turnaround: R.ESTIMATE.turnaround });
 
   function example() {
@@ -447,6 +447,9 @@
               <span class="wocl-tooltip" role="tooltip"><span class="wocl-reg-text">“The Window of Circadian Low (WOCL) is the period between 02.00 and 05.59. Within a band of three time zones the WOCL refers to home base time. Beyond these three time zones the WOCL refers to home base time for the first 48 hours after departure from home base time zone, and to local time thereafter.”</span><small class="wocl-short-note">Band of three time zones (+-1)</small></span>
             </span>
           </div>
+          <label class="inp"><span>Check-out</span>
+            <input class="field w-time" id="d${i}-checkout" data-day="${i}" data-field="checkout" value="${esc(d.checkout || '')}" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="Auto"></label>
+          <label class="switch co-mandatory"><input type="checkbox" id="d${i}-comand" data-day="${i}" data-field="checkoutMandatory"${d.checkoutMandatory ? ' checked' : ''}> Mandatory operational</label>
           <label class="inp"><span>Max TZ crossed <span class="xl">AF</span></span>
             <input class="field w-num" id="d${i}-maxtz" data-day="${i}" data-field="maxTz" value="${esc(d.maxTz)}" inputmode="decimal" maxlength="4" autocomplete="off" placeholder="-"></label>
           <div class="switches">
@@ -720,7 +723,7 @@
 
   // Live readout next to whatever is being dragged
   function dragBubbleHTML(r, i, X) {
-    const names = { ci: 'Check-in', ci2: '2nd check-in', off: 'Off-block', on: 'On-block', leg: `Leg ${drag.j + 1}`, duty: `Day ${i + 1}`, multi: `${drag.base && drag.base.length} legs` };
+    const names = { ci: 'Check-in', ci2: '2nd check-in', co: 'Check-out', off: 'Off-block', on: 'On-block', leg: `Leg ${drag.j + 1}`, duty: `Day ${i + 1}`, multi: `${drag.base && drag.base.length} legs` };
     const at = drag.kind === 'duty' ? r.ci : drag.kind === 'leg' ? r.legTimes[drag.j].off : drag.cur;
     const atApt = drag.kind === 'on' ? arrApt(r, drag.j) : drag.kind === 'ci2' ? arrApt(r, drag.j - 1) : drag.kind === 'ci' || drag.kind === 'duty' ? firstDep(r) : depApt(r, drag.j);
     const prev = lastResults[i - 1];
@@ -834,7 +837,8 @@
         g += handle('off', i, j, t.off, `Day ${i + 1} leg ${j + 1} off-block`);
         g += handle('on', i, j, t.on, `Day ${i + 1} leg ${j + 1} on-block`);
       });
-      if (r.checkOut) g += `<div class="ct-seg ct-co" style="left:${X(r.on)}px;width:${W(r.on, r.co)}px" title="Check-out ${vtz(r.co, r, lastArr(r))}"></div>`;
+      if (r.co > r.on) g += `<button type="button" class="ct-seg ct-co${r.coCustom ? ' custom' : ''}${r.coMandatory ? ' mandatory' : ''}" data-co-edit="1" data-day="${i}" style="left:${X(r.on)}px;width:${W(r.on, r.co)}px" title="Check-out ${vtz(r.co, r, lastArr(r))}${r.coMandatory ? ' · mandatory operational: rest starts here' : r.lateCheckout ? ' · late C/O consumes available CP rest' : ' · normal check-out'}. Double-click to type."></button>`;
+      g += handle('co', i, lt.length - 1, r.co, `Day ${i + 1} check-out`);
       const L = lobPick(r);
       if (L && L.t != null && !L.open) {
         if (L.t > r.on) g += `<div class="ct-room" style="left:${X(r.on)}px;width:${W(r.on, L.t)}px" title="Room to latest on-block (${L.by}): ${dur(L.t - r.on)}"></div>`;
@@ -918,10 +922,13 @@
   function applyTime(kind, i, j, abs, exact) {
     if (!exact) abs = Math.round(abs / dragOpts.step) * dragOpts.step;
     const day = state.days[i];
-    const t = kind === 'ci' || kind === 'ci2' ? null : lastResults[i].legTimes[j];
+    const t = kind === 'ci' || kind === 'ci2' || kind === 'co' ? null : lastResults[i].legTimes[j];
     const isoOf = a => new Date(Math.floor(a / R.DAY) * R.DAY * 60000).toISOString().slice(0, 10);
     const l0 = day.legs[0];
-    if (kind === 'ci2') {
+    if (kind === 'co') {
+      const r = lastResults[i];
+      day.checkout = hm(Math.max(r.coNormal, abs));
+    } else if (kind === 'ci2') {
       const res = lastResults[i], sp = res.split;
       if (!sp) return;
       const off = res.legTimes[sp.k + 1].off;
@@ -954,7 +961,7 @@
     save();
     update();
   }
-  const currentAbs = (kind, i, j) => kind === 'ci' ? lastResults[i].ci : kind === 'ci2' ? lastResults[i].split.ci2 : lastResults[i].legTimes[j][kind];
+  const currentAbs = (kind, i, j) => kind === 'ci' ? lastResults[i].ci : kind === 'ci2' ? lastResults[i].split.ci2 : kind === 'co' ? lastResults[i].co : lastResults[i].legTimes[j][kind];
 
   let activeDay = null;
   // Highlight one day in both places: its lane on the timeline and its card below
@@ -1186,7 +1193,7 @@
     const kind = h.dataset.drag, i = +h.dataset.day, j = +h.dataset.leg || 0;
     if (anchor) h = anchor;
     const cur = currentAbs(kind, i, j);
-    const names = { ci: 'Check-in', ci2: '2nd check-in', off: `Leg ${j + 1} off-block`, on: `Leg ${j + 1} on-block` };
+    const names = { ci: 'Check-in', ci2: '2nd check-in', co: 'Check-out', off: `Leg ${j + 1} off-block`, on: `Leg ${j + 1} on-block` };
     const rect = h.getBoundingClientRect();
     const box = document.createElement('div');
     box.className = 'ct-editor';
@@ -2449,7 +2456,7 @@
   }
 
   /* ---------- events ---------- */
-  const TIME_FIELDS = ['off', 'on', 'ci', 'ci2', 'nextCi', 'lastOn', 'turn'];
+  const TIME_FIELDS = ['off', 'on', 'ci', 'ci2', 'checkout', 'nextCi', 'lastOn', 'turn'];
 
   // Check-in typed anywhere (day card, chain table, timeline, previous day's "next check-in").
   // For a locked departure type it moves leg 1's off-block instead.

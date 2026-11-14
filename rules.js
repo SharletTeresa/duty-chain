@@ -576,9 +576,23 @@
 
     // No check-out after a Positioning leg: the duty ends at on-block
     r.lastType = legs[legs.length - 1].type;
-    r.checkOut = r.lastType === 'Positioning' ? 0 : REF.CheckOut;
-    r.co = r.on + r.checkOut;
-    r.duty = r.on - r.ci + r.checkOut;
+    r.checkOutNormal = r.lastType === 'Positioning' ? 0 : REF.CheckOut;
+    r.checkOut = r.checkOutNormal;
+    r.coNormal = r.on + r.checkOutNormal;
+    // Optional late check-out. Mandatory operational late C/O moves the actual rest start
+    // to the entered check-out time; the required rest duration itself is unchanged.
+    const coIn = parseHM(day.checkout);
+    if (Number.isNaN(coIn)) r.errors.push('Check-out must be HH:MM.');
+    r.coMandatory = !!day.checkoutMandatory;
+    r.coCustom = false;
+    r.co = r.coNormal;
+    if (Number.isFinite(coIn)) {
+      const typed = nextAt(r.on, coIn);
+      if (typed >= r.coNormal) { r.co = typed; r.coCustom = typed !== r.coNormal; }
+      else r.warnings.push('Check-out cannot be earlier than the normal check-out.');
+    }
+    r.lateCheckout = Math.max(0, r.co - r.coNormal);
+    r.duty = r.co - r.ci;
     r.fdp = r.on - r.ci;
 
     // Split duty: FDP = both parts, the break left out; duty (whole span) against Max DP
@@ -652,7 +666,11 @@
       // No company-policy rest after a duty made up only of Positioning legs.
       // (It depends on today's duty, not on the next day's departure type.)
       r.posOnly = legs.every(l => l.type === 'Positioning');
-      r.cp = r.posOnly ? 0 : cpr(need, r.hb, r.tzr, '');
+      r.cpBase = r.posOnly ? 0 : cpr(need, r.hb, r.tzr, '');
+      // A non-mandatory late C/O is measured from the normal +0:15 check-out and
+      // consumes available Company Policy Rest. Mandatory operational late C/O does not:
+      // rest simply starts at the actual late check-out with the same rest calculation.
+      r.cp = r.coMandatory ? r.cpBase : Math.max(0, r.cpBase - r.lateCheckout);
       r.eciCp = r.eciMin + r.cp;                      // Z: Earliest CI w/ CP
     }
     r.complete = true;

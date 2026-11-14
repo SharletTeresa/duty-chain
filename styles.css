@@ -1161,3 +1161,9 @@ button.ct-report:hover span { background: var(--accent); }
 .ct-wocl-acclim:hover { background: color-mix(in srgb, var(--surface) 12%, transparent); }
 .ct-wocl-acclim input { width: 13px; height: 13px; margin: 0; accent-color: var(--accent); }
 @media (max-width: 760px) { .ct-wocl-zone { max-width: 78px; } .ct-wocl-acclim span { display: none; } }
+
+/* Editable check-out on duty cards and Chain timeline */
+.co-mandatory { align-self: end; padding-bottom: 6px; font-size: 13px; }
+.ct-co { border: 0; cursor: ew-resize; }
+.ct-co.custom { opacity: .72; background: var(--accent); }
+.ct-co.mandatory { background: var(--watch); opacity: .78; }
