@@ -17,8 +17,9 @@ Rules:
 - off = departure / off-block time, on = arrival / on-block time, both 24-hour HH:MM. Use null if a time is not shown.
 - Check your answer: on each leg the on-block is after the off-block; each leg departs after the previous leg arrives; a leg normally departs from the airport where the previous leg arrived.
 - Ground times such as "15m ELLX" or "0h LYBE" between bars are not flights and not off/on times.
-- Airport codes are always 4-letter ICAO codes (such as EGCC); copy them exactly as written. ICAO codes are letters only.
-- "times" is "LT" only if the schedule says its times are local; "UTC" if it says UTC or Z; otherwise "unknown".
+- Airport codes may be 3-letter IATA codes (such as LHR) or 4-letter ICAO codes (such as EGLL); copy them exactly as written. Airport codes are letters only.
+- If the flight legs use 3-letter airport codes, treat the displayed leg times as local time unless the screenshot explicitly marks them UTC or Z.
+- "times" is "LT" if the schedule says local time or if the flight legs use 3-letter airport codes without an explicit UTC/Z marker; "UTC" if it says UTC or Z; otherwise "unknown".
 - Do not invent flights. Ignore names, crew codes, flight numbers, aircraft and any other text.`;
 
 const SCHEDULE_SCHEMA = {

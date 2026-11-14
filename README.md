@@ -1,17 +1,13 @@
 # Duty Chain
 
-Browser-only FDP and rest checker for a chain of duties, ported from the Excel sheet Duty_Neu.
-No build step: open `index.html` locally, or use the deployed Cloudflare Worker.
+## Read schedule behaviour
 
-## Files
+- The schedule reader accepts both 4-letter ICAO airport codes and 3-letter IATA airport codes.
+- When both airport codes on a read leg are 3-letter IATA codes, the displayed off-block and on-block times are treated as local airport times by default and converted to UTC for the Duty Chain calculations.
+- A leg read with 3-letter airport codes defaults to **Positioning** when the source does not explicitly provide another supported leg type.
+- If the schedule explicitly identifies its times as UTC or Z, that explicit time basis takes precedence.
+- Airport and time-zone information comes from the website airport data already used by Duty Chain.
 
-| File | Purpose |
-|---|---|
-| `index.html` | Page skeleton |
-| `styles.css` | Layout, light and dark theme |
-| `rules.js` | All limits (`REF`) and calculations; no UI code |
-| `app.js` | State, chain table, timeline, day reports, violations, screenshot reader |
-| `airports.js` | ~17,000 airports (ICAO/IATA, position, time zone), from github.com/mwgg/Airports (MIT) |
-| `worker.js` | Cloudflare Worker: serves the site and `/api/read-schedule` (Workers AI vision) |
-| `wrangler.jsonc` | Worker name, static files, AI binding |
-| `.assetsignore` | Files not published |
+## WOCL
+
+The WOCL acclimatisation control follows the WOCL regulation supplied for this project. The information icon beside **Acclimatized** displays that supplied wording in the interface.

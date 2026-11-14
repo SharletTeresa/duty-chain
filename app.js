@@ -2985,17 +2985,20 @@
       if (codes.length < 2) codes = words.filter(w => !STOP.has(w) && R.airport(w));
       const times = (up.match(/\b([01]?\d|2[0-3])[:.h]?[0-5]\d\b/g) || []).map(normTime).filter(Boolean);
       if (codes.length < 2) return;
-      rows.push({ use: true, type: normType(up) || 'PAX', from: R.airport(codes[0]).icao, to: R.airport(codes[1]).icao, off: times[0] || '', on: times[1] || '', date: date || lastDate });
+      const threeLetter = codes[0].length === 3 && codes[1].length === 3;
+      rows.push({ use: true, type: normType(up) || (threeLetter ? 'Positioning' : 'PAX'), from: R.airport(codes[0]).icao, to: R.airport(codes[1]).icao, rawFrom: codes[0], rawTo: codes[1], off: times[0] || '', on: times[1] || '', date: date || lastDate, localTimes: threeLetter });
     });
     return rows;
   }
   function rowsFromAi(legs) {
     const raw = v => String(v || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    return (Array.isArray(legs) ? legs : []).map(l => ({
-      use: true, type: normType(l.type) || 'PAX',
-      from: raw(l.from), to: raw(l.to), rawFrom: raw(l.from), rawTo: raw(l.to),
-      off: normTime(l.off), on: normTime(l.on), date: normDate(l.date)
-    })).filter(r => r.from || r.to);
+    return (Array.isArray(legs) ? legs : []).map(l => {
+      const rf = raw(l.from), rt = raw(l.to), threeLetter = rf.length === 3 && rt.length === 3;
+      const af = R.airport(rf), at = R.airport(rt);
+      return { use: true, type: normType(l.type) || (threeLetter ? 'Positioning' : 'PAX'),
+        from: af ? af.icao : rf, to: at ? at.icao : rt, rawFrom: rf, rawTo: rt,
+        off: normTime(l.off), on: normTime(l.on), date: normDate(l.date), localTimes: threeLetter };
+    }).filter(r => r.from || r.to);
   }
 
   /* ---------- airport codes the AI misread ----------
@@ -3235,7 +3238,8 @@
     } finally { clearTimeout(timer); }
     if (!res.ok || !data || !data.ok) throw new Error((data && data.error) || `The reader answered ${res.status}.`);
     const rows = fixLegOrder(fixCodes(rowsFromAi(data.legs)));
-    rows.localTimes = String(data.times || '').toUpperCase() === 'LT';   // the screenshot says its times are local
+    rows.localTimes = String(data.times || '').toUpperCase() === 'LT';   // screenshot explicitly says its times are local
+    if (rows.localTimes) rows.forEach(r => { r.localTimes = true; });
     return rows;
   }
 
@@ -3282,9 +3286,22 @@
       const base = R.dateToAbs(date);
       let prev = null, firstOff = null;
       const legs = g.rows.map((r, k) => {
-        // times are UTC; a time earlier than the one before it is the next day
-        const fix = t => { const tod = R.parseHM(t); if (!Number.isFinite(tod)) return null; let a = base + tod; while (prev != null && a < prev) a += R.DAY; prev = a; return a; };
-        const off = fix(r.off), on = fix(r.on);
+        // Normal reader times are UTC. When a read row uses 3-letter airport codes,
+        // its displayed leg times are treated as local and converted to UTC before storage.
+        const fix = (t, aptCode, asLocal) => {
+          const tod = R.parseHM(t); if (!Number.isFinite(tod)) return null;
+          let a = base + tod;
+          if (asLocal) {
+            const apt = R.airport(aptCode);
+            if (apt) {
+              const off = aptOffset(apt, a);
+              if (off != null) a -= off;
+            }
+          }
+          while (prev != null && a < prev) a += R.DAY;
+          prev = a; return a;
+        };
+        const off = fix(r.off, r.from, r.localTimes), on = fix(r.on, r.to, r.localTimes);
         if (k === 0 && off != null) firstOff = off;
         return Object.assign(legFromRow(r), { off: off != null ? hm(off) : '', on: on != null ? hm(on) : '' });
       });
@@ -3405,7 +3422,7 @@
         const unknown = rows.some(r => !R.airport(r.from) || !R.airport(r.to));
         const where = /^(leg|add):/.test(String(target)) ? dayName(target)
           : touched.length > 1 ? `Days ${touched[0] + 1}–${touched[touched.length - 1] + 1}` : `Day ${touched[0] + 1}`;
-        const lt = rows.localTimes ? ' The screenshot looks like local time: the times were read as UTC, so check them.' : '';
+        const lt = rows.some(r => r.localTimes) ? ' Local leg times were converted to UTC using the departure and arrival airports.' : '';
         const nFix = rows.reduce((n, r) => n + (r.fix ? Object.keys(r.fix).length : 0), 0);
         const ro = (rows.reordered ? ' Some times were paired up again so the legs follow each other without overlapping: check them.' : '') + restSplitNote() + (nFix ? ` ${nFix} airport ${nFix === 1 ? 'code was' : 'codes were'} matched to the closest real airport.` : '');
         toast(`${where}: ${n} ${n === 1 ? 'flight' : 'flights'} read.${unknown ? ' Some airport codes were not found, check the red boxes.' : lt || ro ? '' : ' Check them in the table or the timeline.'}${lt}${ro}`,
