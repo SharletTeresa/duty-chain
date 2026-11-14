@@ -8,22 +8,32 @@ const AZURE_ENDPOINT = 'https://germanywestcentral.api.cognitive.microsoft.com';
 const AZURE_DEPLOYMENT = 'dutychain-vision';
 const SYSTEM = 'You read aircraft crew schedules from screenshots. Extract only the flight information visible in the screenshot. Do not invent flights or values.';
 const PROMPT = `This is a screenshot of an aircraft crew schedule (one or more duty days).
-It is often a timeline (Gantt chart): each flight is a bar, with the departure airport and off-block time
-written at the LEFT end of the bar (often above it) and the arrival airport and on-block time at the RIGHT end
-(often below it). Labels of neighbouring bars can sit close together: always take a bar's departure from its
-left end and its arrival from its right end.
-List every flight leg in time order (earliest first).
-Rules:
-- off = departure / off-block time, on = arrival / on-block time, both 24-hour HH:MM. Use null if a time is not shown.
-- Check your answer: on each leg the on-block is after the off-block; each leg departs after the previous leg arrives; a leg normally departs from the airport where the previous leg arrived.
-- Ground times such as "15m ELLX" or "0h LYBE" between bars are not flights and not off/on times.
-- Airport codes may be 3-letter IATA codes (such as LHR) or 4-letter ICAO codes (such as EGLL); copy them exactly as written. Airport codes are letters only.
-- IMPORTANT: determine the time basis from each leg's airport-code format.
-- A leg with 3-letter IATA airport codes is a proceedings / Positioning leg. Its displayed off/on times are LOCAL at the corresponding departure/arrival airports.
-- A leg with 4-letter ICAO airport codes uses UTC times. Do not treat ICAO leg times as local.
-- Copy the airport codes exactly as displayed so the website can enforce this distinction.
-- "times" may describe the screenshot generally, but per-leg 3-letter IATA versus 4-letter ICAO code format takes precedence.
-- Do not invent flights. Ignore names, crew codes, flight numbers, aircraft and any other text.`;
+It is a timeline (Gantt chart): each flight is a bar.
+
+How to read the bars:
+- The LEFT end of each bar gives the departure airport and the off-block time.
+- The RIGHT end of each bar gives the arrival airport and the on-block time.
+- Labels of neighbouring bars can sit close together: always take a bar's departure from its left end and its arrival from its right end.
+- Time always moves forward: a leg never departs earlier than the previous leg arrives. A time that looks earlier than the one before it is on the next day.
+
+Which legs to take:
+- List every flight leg in time order (earliest first).
+- Ground-time labels such as "15m" or "0h" are not relevant.
+- Ignore names, crew codes, flight numbers, aircraft and any other text except ICAO codes and times.
+- Do not invent flights. If a time is not shown, use null.
+
+Check your answer:
+- On each leg the on-block is after the off-block.
+- Each leg departs after the previous leg arrives.
+- Each leg always departs from the airport where the previous leg arrived.
+
+Format:
+- off = off-block time, on = on-block time, both 24-hour HH:MM.
+- Airport codes are letters only.
+
+Times and leg type, decided by each leg's airport-code format:
+- 3-letter IATA codes (such as LHR): the leg is a proceedings / Positioning leg: type "Positioning". The off-block is LOCAL time at the departure airport and the on-block is LOCAL time at the arrival airport. These local times need to be converted to UTC: the website does this conversion, so return the times exactly as shown in the screenshot.
+- 4-letter ICAO codes (such as EGLL): the times are UTC and must never be treated as local. The leg is a PAX leg: type "PAX" (the default).`;
 
 const SCHEDULE_SCHEMA = {
   type: 'object',

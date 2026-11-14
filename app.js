@@ -213,6 +213,17 @@
     if (apt.tz) { const o = ianaOffset(apt.tz, abs); if (o != null) return o; }
     return Number.isFinite(apt.std) ? apt.std * 60 : null;
   }
+  // A local clock time at an airport (given as if it were UTC) → UTC, with the airport's summer or winter
+  // offset on that date. The offset is checked a second time at the UTC moment, so times close to a
+  // summer-time change get the right one.
+  function localToUtc(abs, aptCode) {
+    const apt = R.airport(aptCode);
+    if (!apt) return abs;
+    const o1 = aptOffset(apt, abs);
+    if (o1 == null) return abs;
+    const o2 = aptOffset(apt, abs - o1);
+    return abs - (o2 != null ? o2 : o1);
+  }
   const homeOffset = r => { const o = r ? R.utcOffset(r.woclTz) : null; return o == null ? 0 : o * 60; };
   // { off, label } for a time shown in the current view
   function viewOf(abs, r, apt) {
@@ -3014,7 +3025,8 @@
     return (Array.isArray(legs) ? legs : []).map(l => {
       const rf = raw(l.from), rt = raw(l.to), threeLetter = rf.length === 3 && rt.length === 3;
       const af = R.airport(rf), at = R.airport(rt);
-      return { use: true, type: threeLetter ? 'Positioning' : (normType(l.type) || 'PAX'),
+      // leg type from the code format only: 3-letter IATA = Positioning, anything else = PAX (the default)
+      return { use: true, type: threeLetter ? 'Positioning' : 'PAX',
         from: af ? af.icao : rf, to: at ? at.icao : rt, rawFrom: rf, rawTo: rt,
         off: normTime(l.off), on: normTime(l.on), date: normDate(l.date), iataSource: threeLetter, localTimes: threeLetter };
     }).filter(r => r.from || r.to);
@@ -3306,32 +3318,29 @@
     pushHistory();
     const isoOf = a => new Date(Math.floor(a / R.DAY) * R.DAY * 60000).toISOString().slice(0, 10);
     const groups = splitByRest(rows);
-    const build = (g, fallbackDate) => {
-      const date = addDays(g.date || fallbackDate || todayIso(), g.shift || 0);
+    // Read times → stored UTC times, the same way for every target.
+    // ICAO legs are UTC already. IATA legs are local: off-block at the departure airport, on-block at the
+    // arrival airport, each with that airport's summer or winter offset on the date the leg has in the chain.
+    // A time earlier than the one before it is read as the next day.
+    const place = (list, date, after, typeFallback) => {
       const base = R.dateToAbs(date);
-      let prev = null, firstOff = null;
-      const legs = g.rows.map((r, k) => {
-        // Normal reader times are UTC. When a read row uses 3-letter airport codes,
-        // its displayed leg times are treated as local and converted to UTC before storage.
-        const fix = (t, aptCode, asLocal) => {
-          const tod = R.parseHM(t); if (!Number.isFinite(tod)) return null;
-          let a = base + tod;
-          if (asLocal) {
-            const apt = R.airport(aptCode);
-            if (apt) {
-              const off = aptOffset(apt, a);
-              if (off != null) a -= off;
-            }
-          }
-          while (prev != null && a < prev) a += R.DAY;
-          prev = a; return a;
-        };
+      let prev = after != null ? after : null, firstOff = null;
+      const fix = (t, aptCode, asLocal) => {
+        const tod = R.parseHM(t); if (!Number.isFinite(tod)) return null;
+        let a = base + tod;
+        if (asLocal) a = localToUtc(a, aptCode);
+        while (prev != null && a < prev) a += R.DAY;
+        prev = a; return a;
+      };
+      const legs = list.map((r, k) => {
         const off = fix(r.off, r.from, r.localTimes), on = fix(r.on, r.to, r.localTimes);
         if (k === 0 && off != null) firstOff = off;
-        return Object.assign(legFromRow(r), { off: off != null ? hm(off) : '', on: on != null ? hm(on) : '' });
+        return Object.assign(legFromRow(r, typeFallback), { off: off != null ? hm(off) : '', on: on != null ? hm(on) : '' });
       });
-      return { legs, date: firstOff != null ? isoOf(firstOff) : date };
+      return { legs, firstOff, date: firstOff != null ? isoOf(firstOff) : date };
     };
+    const build = (g, fallbackDate) => place(g.rows, addDays(g.date || fallbackDate || todayIso(), g.shift || 0), null);
+    const lastOnOf = (i, j) => { const r = lastResults[i], t = r && r.legTimes && r.legTimes[j]; return t && t.on != null ? t.on : null; };
     const touched = [];
     const legT = /^leg:(\d+):(\d+)$/.exec(String(target));
     const addT = /^add:(\d+)$/.exec(String(target));
@@ -3341,26 +3350,27 @@
       const i = +preT[1], day = state.days[i];
       if (!day) return null;
       pinFirstLeg(i);
-      const read = rows.map(r => legFromRow(r));
-      day.legs.splice(0, 0, ...read);
-      if (rows[0].date) day.date = rows[0].date;
-      afterInsert(i, 0, read.length);
+      const out = place(rows, rows[0].date || day.date || todayIso(), null);
+      day.legs.splice(0, 0, ...out.legs);
+      day.date = out.date;
+      afterInsert(i, 0, out.legs.length);
       touched.push(i);
     } else if (addT) {
       // "+" at the end of a lane: the flights read are added after the last leg
       const i = +addT[1], day = state.days[i];
       if (!day) return null;
-      rows.forEach(r => day.legs.push(legFromRow(r)));
+      const out = place(rows, rows[0].date || day.date || todayIso(), lastOnOf(i, day.legs.length - 1));
+      day.legs.push(...out.legs);
       day.sectors = '';
       touched.push(i);
     } else if (legT) {
       // one leg: the read flight(s) replace that leg; more than one are inserted after it
       const i = +legT[1], j = +legT[2], day = state.days[i];
       if (!day || !day.legs[j]) return null;
-      const read = rows.map(r => legFromRow(r, day.legs[j].type));
-      day.legs.splice(j, 1, ...read);
+      const out = place(rows, rows[0].date || day.date || todayIso(), j > 0 ? lastOnOf(i, j - 1) : null, day.legs[j].type);
+      day.legs.splice(j, 1, ...out.legs);
       if (j === 0) {
-        if (rows[0].date) day.date = rows[0].date;
+        day.date = out.date;
         day.ci = ''; day.ciExtra = '';
       }
       day.sectors = '';
