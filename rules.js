@@ -579,8 +579,6 @@
     r.checkOutNormal = r.lastType === 'Positioning' ? 0 : REF.CheckOut;
     r.checkOut = r.checkOutNormal;
     r.coNormal = r.on + r.checkOutNormal;
-    // Optional late check-out. Mandatory operational late C/O moves the actual rest start
-    // to the entered check-out time; the required rest duration itself is unchanged.
     const coIn = parseHM(day.checkout);
     if (Number.isNaN(coIn)) r.errors.push('Check-out must be HH:MM.');
     r.coMandatory = !!day.checkoutMandatory;
@@ -667,9 +665,8 @@
       // (It depends on today's duty, not on the next day's departure type.)
       r.posOnly = legs.every(l => l.type === 'Positioning');
       r.cpBase = r.posOnly ? 0 : cpr(need, r.hb, r.tzr, '');
-      // A non-mandatory late C/O is measured from the normal +0:15 check-out and
-      // consumes available Company Policy Rest. Mandatory operational late C/O does not:
-      // rest simply starts at the actual late check-out with the same rest calculation.
+      // Non-mandatory late C/O consumes the CP buffer from the normal C/O.
+      // Mandatory operational late C/O keeps the rest duration unchanged and starts rest at actual C/O.
       r.cp = r.coMandatory ? r.cpBase : Math.max(0, r.cpBase - r.lateCheckout);
       r.eciCp = r.eciMin + r.cp;                      // Z: Earliest CI w/ CP
     }

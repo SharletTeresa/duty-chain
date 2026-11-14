@@ -458,6 +458,9 @@
               <span class="wocl-tooltip" role="tooltip"><span class="wocl-reg-text">“The Window of Circadian Low (WOCL) is the period between 02.00 and 05.59. Within a band of three time zones the WOCL refers to home base time. Beyond these three time zones the WOCL refers to home base time for the first 48 hours after departure from home base time zone, and to local time thereafter.”</span><small class="wocl-short-note">Band of three time zones (+-1)</small></span>
             </span>
           </div>
+          <label class="inp"><span>Check-out</span>
+            <input class="field w-time" id="d${i}-checkout" data-day="${i}" data-field="checkout" value="${esc(d.checkout || '')}" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="Auto"><span class="tz-hint" data-out="tzh-${i}-checkout"></span></label>
+          <label class="switch co-mandatory"><input type="checkbox" id="d${i}-checkout-mandatory" data-day="${i}" data-field="checkoutMandatory"${d.checkoutMandatory ? ' checked' : ''}> Mandatory operational C/O</label>
           <label class="inp"><span>Max TZ crossed <span class="xl">AF</span></span>
             <input class="field w-num" id="d${i}-maxtz" data-day="${i}" data-field="maxTz" value="${esc(d.maxTz)}" inputmode="decimal" maxlength="4" autocomplete="off" placeholder="-"></label>
           <div class="switches">
@@ -2281,6 +2284,9 @@
 
       const hint = (abs, apt) => viewTz === 'utc' || abs == null ? '' : `= ${vtz(abs, r, apt)}`;
       setOut(`tzh-${i}-ci`, hint(r.ci, firstDep(r)));
+      const coEl = byId(`d${i}-checkout`);
+      if (coEl) { syncVal(coEl, day.checkout || ''); setCalc(coEl, r.co, !String(day.checkout || '').trim(), r.dateAbs); }
+      setOut(`tzh-${i}-checkout`, hint(r.co, lastArr(r)));
       setOut(`tzh-${i}-ci2`, r.split && r.split.ci2 != null ? hint(r.split.ci2, arrApt(r, r.split.k)) : '');
       (r.legTimes || []).forEach((t, j) => {
         const l = day.legs[j];
