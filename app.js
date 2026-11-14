@@ -803,6 +803,12 @@
           <select class="ct-type-sel dt-${esc(day.dutyType || 'std')}" id="tdt-${i}" data-day="${i}" data-field="dutyType" aria-label="Day ${i + 1} duty type" title="Duty type">
             ${opt('std', day.dutyType || 'std', 'Standard')}${opt('ext', day.dutyType, 'Extension')}${day.legs.length > 1 || day.dutyType === 'split' ? opt('split', day.dutyType, 'Split duty') : ''}
           </select>
+          <span class="ct-wocl-controls" title="WOCL settings for Day ${i + 1}">
+            <select class="ct-wocl-zone" id="twz-${i}" data-day="${i}" data-field="woclTz" aria-label="Day ${i + 1} WOCL time zone" title="WOCL time zone">
+              ${opt('AUTO', day.woclTz || 'AUTO', 'WOCL Auto')}${R.TZ_ZONES.map(z => opt(z.zone, day.woclTz, z.zone)).join('')}
+            </select>
+            <label class="ct-wocl-acclim" title="Acclimatized: use local time for WOCL according to the supplied rule"><input type="checkbox" data-day="${i}" data-field="woclAcclimatized"${day.woclAcclimatized ? ' checked' : ''}><span>Acclim.</span></label>
+          </span>
           ${r.sectorsManual ? `<span class="ct-tab-sect" title="Sectors typed: ${r.sectors} (${r.sectorsAuto} counted from the legs, Positioning not counted). Clear it in the card or the chain table to count the legs again.">${r.sectors} sect</span>` : ''}
           ${r.split && r.split.gap != null ? `<span class="ct-tab-split${r.splitValid ? '' : ' bad'}" title="${r.splitValid ? `${esc(r.breakType)} duty: break ${dur(r.gap)}, Max DP ${dur(r.maxDp)}` : 'Break too short: calculated as a standard duty'}">${r.splitValid ? esc(r.breakType) : 'Too short'} <b>${dur(r.split.gap)}</b></span>` : ''}
           ${lobChip}
@@ -1958,7 +1964,9 @@
       }
       c.hidden = false;
       c.style.left = x.toFixed(1) + 'px';
-      c.firstElementChild.innerHTML = loc ? `${loc} <i>local</i> · <b>${hm(t)}</b> UTC` : `<b>${hm(t)}</b> UTC`;
+      c.firstElementChild.innerHTML = loc
+        ? `<span class="cursor-local"><i>Local</i> ${loc}</span><span class="cursor-utc"><i>UTC</i> <b>${hm(t)}</b></span>`
+        : `<span class="cursor-utc"><i>UTC</i> <b>${hm(t)}</b></span>`;
     }
     const end = () => {
       pending = null;
