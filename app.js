@@ -444,7 +444,7 @@
           <div class="wocl-acclim-compact">
             <label class="switch wocl-acclim-check"><input type="checkbox" id="d${i}-acclim" data-day="${i}" data-field="woclAcclimatized"${d.woclAcclimatized ? ' checked' : ''}> Acclimatized</label>
             <span class="wocl-info" tabindex="0" aria-label="WOCL regulation information">i
-              <span class="wocl-tooltip" role="tooltip"><span class="wocl-reg-text">“The Window of Circadian Low (WOCL) is the period between 02.00 and 05.59. Within a band of three time zones the WOCL refers to home base time. Beyond these three time zones the WOCL refers to home base time for the first 48 hours after departure from home base time zone, and to local time thereafter.”</span><small class="wocl-short-note">(outside +-1)</small></span>
+              <span class="wocl-tooltip" role="tooltip"><span class="wocl-reg-text">“The Window of Circadian Low (WOCL) is the period between 02.00 and 05.59. Within a band of three time zones the WOCL refers to home base time. Beyond these three time zones the WOCL refers to home base time for the first 48 hours after departure from home base time zone, and to local time thereafter.”</span><small class="wocl-short-note">Band of three time zones (+-1)</small></span>
             </span>
           </div>
           <label class="inp"><span>Max TZ crossed <span class="xl">AF</span></span>
