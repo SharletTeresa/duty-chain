@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Duty Chain</title>
-<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
@@ -27,18 +26,13 @@
       <button type="button" class="btn ghost theme-btn" id="btn-theme" title="Switch between automatic, night and day mode"><span aria-hidden="true" id="theme-ico">◐</span> <span id="theme-label">Auto</span></button>
     </div>
   </header>
-
   <nav class="chain-tabs" id="chain-tabs" aria-label="Chains" hidden></nav>
-
   <div class="layout">
   <div class="main-col">
   <section class="summary" aria-labelledby="summary-title">
-    <div class="summary-head">
-      <h2 id="summary-title">Chain table</h2>
-    </div>
+    <div class="summary-head"><h2 id="summary-title">Chain table</h2></div>
     <div class="scroll"><table id="summary-table" class="sheet"></table></div>
   </section>
-
   <section class="chain-tl" data-dayviz="lanes" aria-labelledby="ctl-title">
     <div class="ctl-head">
       <h2 id="ctl-title">Chain timeline</h2>
@@ -65,9 +59,7 @@
       <label class="tog"><input type="checkbox" id="opt-legal" data-dragopt="legal"><span>Stay legal</span></label>
       <label class="tog"><input type="checkbox" id="opt-cursor" data-dragopt="cursor"><span>Time cursor</span></label>
       <span class="seg" role="group" aria-label="Snap step">
-        <span>Step</span>
-        <button type="button" data-step="1" id="step-1">1</button><button type="button" data-step="5" id="step-5">5</button><button type="button" data-step="15" id="step-15">15</button>
-        <span>min</span>
+        <span>Step</span><button type="button" data-step="1" id="step-1">1</button><button type="button" data-step="5" id="step-5">5</button><button type="button" data-step="15" id="step-15">15</button><span>min</span>
       </span>
     </div>
     <div class="ctl-tips" id="ctl-tips" hidden>
@@ -83,10 +75,7 @@
     </div>
     <div class="ctl-stage">
       <div class="ctl-scroll" id="ctl-scroll"><div id="ctl-canvas"></div></div>
-      <section class="ctl-report" id="ctl-report" aria-label="Day card" hidden>
-        <div class="rp-bar" id="rp-bar"></div>
-        <div class="rp-card" id="rp-card"></div>
-      </section>
+      <section class="ctl-report" id="ctl-report" aria-label="Day card" hidden><div class="rp-bar" id="rp-bar"></div><div class="rp-card" id="rp-card"></div></section>
     </div>
     <div class="ctl-overview" id="ctl-overview" title="Overview: click or drag to move the view" aria-hidden="true"></div>
     <div class="ctl-key" aria-hidden="true">
@@ -95,44 +84,22 @@
       <span><i class="k k-rest"></i>Rest</span><span><i class="k k-wocl"></i>WOCL</span><span><i class="k k-limit"></i>Max FDP</span><span><i class="k k-break"></i>Split break</span><span><i class="k k-dp"></i>Max DP</span><span><i class="k k-eci"></i>Earliest check-in (FDP)</span><span><i class="k k-lob"></i>Latest on-block</span><span><i class="k k-room"></i>Room to latest on-block</span><span><i class="k k-block"></i>Duty</span>
     </div>
   </section>
-
   <section class="columns-panel" aria-labelledby="est-title">
     <div class="panel-row">
-      <div class="columns-head">
-        <h2 id="est-title">Leg estimates</h2>
-        <p>Leave an off- or on-block blank and it is calculated from the airport codes. Blue italic times are calculated; type a time to override it.</p>
-      </div>
+      <div class="columns-head"><h2 id="est-title">Leg estimates</h2><p>Leave an off- or on-block blank and it is calculated from the airport codes. Blue italic times are calculated; type a time to override it.</p></div>
       <div class="est-fields">
-        <label class="inp"><span>Block speed (kt)</span>
-          <input class="field w-num" id="est-speed" data-est="speedKt" inputmode="numeric" maxlength="4" autocomplete="off"></label>
-        <label class="inp"><span>Taxi &amp; climb allowance</span>
-          <input class="field w-time" id="est-allow" data-est="allowance" inputmode="numeric" maxlength="5" autocomplete="off"></label>
-        <label class="inp"><span>Turnaround</span>
-          <input class="field w-time" id="est-turn" data-est="turnaround" inputmode="numeric" maxlength="5" autocomplete="off"></label>
+        <label class="inp"><span>Block speed (kt)</span><input class="field w-num" id="est-speed" data-est="speedKt" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+        <label class="inp"><span>Taxi &amp; climb allowance</span><input class="field w-time" id="est-allow" data-est="allowance" inputmode="numeric" maxlength="5" autocomplete="off"></label>
+        <label class="inp"><span>Turnaround</span><input class="field w-time" id="est-turn" data-est="turnaround" inputmode="numeric" maxlength="5" autocomplete="off"></label>
         <button type="button" class="link-btn" data-act="est-reset" id="btn-est-reset">Reset</button>
       </div>
     </div>
   </section>
-
-  <div class="chain-bar">
-    <h2 class="chain-bar-title">Day reports</h2>
-    <button type="button" class="link-btn" data-act="collapse-all" id="btn-collapse-all">Minimise all</button>
-    <button type="button" class="link-btn" data-act="expand-all" id="btn-expand-all">Show all</button>
-  </div>
+  <div class="chain-bar"><h2 class="chain-bar-title">Day reports</h2><button type="button" class="link-btn" data-act="collapse-all" id="btn-collapse-all">Minimise all</button><button type="button" class="link-btn" data-act="expand-all" id="btn-expand-all">Show all</button></div>
   <main id="chain" class="chain" aria-live="polite"></main>
-
-  <footer class="foot">
-    <p>Typed times are UTC; "Local" shows each airport's local time. WOCL is worked out in each day's WOCL time zone. Limits come from the Reference Tables (OM-A 7.4 and 7.5, plus company policy). Check against the OM-A before you publish a change.</p>
-  </footer>
+  <footer class="foot"><p>Typed times are UTC; "Local" shows each airport's local time. WOCL is worked out in each day's WOCL time zone. Limits come from the Reference Tables (OM-A 7.4 and 7.5, plus company policy). Check against the OM-A before you publish a change.</p></footer>
   </div>
-
-  <aside class="viol" id="viol" aria-labelledby="viol-title">
-    <div class="viol-head">
-      <h2 id="viol-title">Violations</h2>
-      <span class="viol-count" id="viol-count"></span>
-    </div>
-    <div class="viol-list" id="viol-list"></div>
-  </aside>
+  <aside class="viol" id="viol" aria-labelledby="viol-title"><div class="viol-head"><h2 id="viol-title">Violations</h2><span class="viol-count" id="viol-count"></span></div><div class="viol-list" id="viol-list"></div></aside>
   </div>
 </div>
 <script src="airports.js?v=20261110f"></script>
