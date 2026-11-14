@@ -518,6 +518,12 @@
     r.tzr = tzrCheck(r.tzCrossed);
     r.woclTzAuto = !day.woclTz || day.woclTz === 'AUTO';
     r.woclTz = resolveZone(day.woclTz || REF.Default_TZ, r.ci != null ? r.ci : r.dateAbs + 12 * H);
+    // WOCL acclimatisation override from the operator rule supplied with the website:
+    // within the 3-zone home-base band use home-base time; beyond it use home-base
+    // time for the first 48 h, then local time. The two UI confirmations deliberately
+    // make the change explicit rather than inferring crew history from an incomplete chain.
+    r.woclLocal = !!day.woclAcclimatized;
+    r.woclAcclimatized = !!day.woclAcclimatized;
     r.hb = !!day.hb;
     r.ext = (day.dutyType || (day.ext ? 'ext' : 'std')) === 'ext';
     r.maxTz = day.maxTz === '' || day.maxTz == null ? '' : Number(day.maxTz);
@@ -547,6 +553,21 @@
 
     r.on = placed[placed.length - 1].on;
     r.utcOffset = utcOffset(r.woclTz);
+    // When acclimatised under the supplied WOCL rule, use the departure airport's
+    // actual local UTC offset (including DST where an IANA time zone is available).
+    if (r.woclLocal && firstApt) {
+      const when = new Date(r.ci * 60000);
+      let localOff = null;
+      if (firstApt.tz) {
+        try {
+          const parts = new Intl.DateTimeFormat('en-CA', { timeZone: firstApt.tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(when);
+          const q = {}; parts.forEach(x => { q[x.type] = x.value; });
+          localOff = (Date.UTC(+q.year, +q.month - 1, +q.day, +q.hour % 24, +q.minute) - when.getTime()) / 3600000;
+        } catch (e) { localOff = null; }
+      }
+      if (localOff == null && Number.isFinite(firstApt.std)) localOff = firstApt.std;
+      if (localOff != null) { r.utcOffset = localOff; r.woclTz = firstApt.tz || ('LOCAL UTC' + (localOff >= 0 ? '+' : '') + localOff); r.woclTzAuto = false; }
+    }
     r.localStart = toLocal(mod(r.ci), r.utcOffset);
     r.localEnd = toLocal(mod(r.on), r.utcOffset);
     r.woclOverlap = woclOverlap(r.localStart, r.localEnd);

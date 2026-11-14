@@ -110,7 +110,7 @@
     return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10);
   }
   const leg = (type, from, to, off, on) => ({ type, from, to, off: off || '', on: on || '' });
-  const dutyDefaults = () => ({ ci: '', ciExtra: '', tz: '', maxTz: '', woclTz: R.REF.Default_TZ, hb: false, ext: false, dutyType: 'std', breakAfter: 0, ci2: '', nextType: 'PAX', nextCi: '' });
+  const dutyDefaults = () => ({ ci: '', ciExtra: '', tz: '', maxTz: '', woclTz: R.REF.Default_TZ, woclAcclimatized: false, hb: false, ext: false, dutyType: 'std', breakAfter: 0, ci2: '', nextType: 'PAX', nextCi: '' });
   const estDefaults = () => ({ speedKt: R.ESTIMATE.speedKt, allowance: R.ESTIMATE.allowance, turnaround: R.ESTIMATE.turnaround });
 
   function example() {
@@ -441,6 +441,12 @@
             <select class="field w-sel" id="d${i}-nexttype" data-day="${i}" data-field="nextType">${R.DEP_TYPES.map(t => opt(t, d.nextType)).join('')}</select></label>` : ''}
           <label class="inp"><span>WOCL TZ <span class="xl">G</span></span>
             <select class="field w-zone" id="d${i}-wocltz" data-day="${i}" data-field="woclTz" title="Auto uses CET in winter and CEST in summer, from the duty's date">${opt('AUTO', d.woclTz || 'AUTO', 'Auto (CET / CEST)')}${R.TZ_ZONES.map(z => opt(z.zone, d.woclTz, `${z.zone} (UTC${offTxt(z.offset)}) ${z.note}`)).join('')}</select></label>
+          <div class="wocl-acclim-compact">
+            <label class="switch wocl-acclim-check"><input type="checkbox" id="d${i}-acclim" data-day="${i}" data-field="woclAcclimatized"${d.woclAcclimatized ? ' checked' : ''}> Acclimatized</label>
+            <span class="wocl-info" tabindex="0" aria-label="WOCL regulation information">i
+              <span class="wocl-tooltip" role="tooltip"><span class="wocl-reg-text">“The Window of Circadian Low (WOCL) is the period between 02.00 and 05.59. Within a band of three time zones the WOCL refers to home base time. Beyond these three time zones the WOCL refers to home base time for the first 48 hours after departure from home base time zone, and to local time thereafter.”</span><small class="wocl-short-note">(outside +-1)</small></span>
+            </span>
+          </div>
           <label class="inp"><span>Max TZ crossed <span class="xl">AF</span></span>
             <input class="field w-num" id="d${i}-maxtz" data-day="${i}" data-field="maxTz" value="${esc(d.maxTz)}" inputmode="decimal" maxlength="4" autocomplete="off" placeholder="-"></label>
           <div class="switches">

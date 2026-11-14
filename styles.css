@@ -1141,3 +1141,12 @@ button.ct-report:hover span { background: var(--accent); }
 .pick-bar .pick-btns { display: inline-flex; gap: 6px; align-items: center; }
 .pick-bar .icon-btn { width: auto; padding: 0 8px; font: 600 12px/26px var(--f-mono); }
 #ctl-canvas, .ct-canvas { user-select: none; -webkit-user-select: none; }
+
+/* Compact WOCL acclimatisation control */
+.wocl-acclim-compact { position: relative; display: grid; grid-template-columns: auto auto; align-items: center; justify-content: start; gap: 2px 7px; margin-bottom: 1px; }
+.wocl-acclim-check { grid-column: 1; padding: 5px 0; }
+.wocl-info { grid-column: 2; grid-row: 1; position: relative; display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--accent); color: var(--surface); font: 700 11px/1 var(--f-body); cursor: help; user-select: none; }
+.wocl-short-note { display: block; color: var(--muted); font-size: 11px; margin-top: 7px; line-height: 1.2; font-style: normal; }
+.wocl-tooltip { visibility: hidden; opacity: 0; pointer-events: none; position: absolute; z-index: 30; left: 25px; top: -8px; width: min(440px, 72vw); padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); box-shadow: 0 10px 28px color-mix(in srgb, var(--ink) 18%, transparent); font: 500 13px/1.5 var(--f-body); text-align: left; text-transform: none; letter-spacing: 0; transition: opacity .12s ease; }
+.wocl-info:hover .wocl-tooltip, .wocl-info:focus .wocl-tooltip, .wocl-info:focus-within .wocl-tooltip { visibility: visible; opacity: 1; }
+@media (max-width: 760px) { .wocl-tooltip { left: auto; right: -8px; top: 25px; width: min(360px, 82vw); } }
