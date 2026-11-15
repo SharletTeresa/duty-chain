@@ -574,9 +574,11 @@
     r.woclDed = woclDed(r.localStart, r.localEnd);
     r.woclFlag = r.woclOverlap <= 0 ? 'No' : startsInWocl(r.localStart) ? 'YES starts' : 'YES crosses';
 
-    // No check-out after a Positioning leg: the duty ends at on-block
+    // Check-out 0:15 after the last on-block. Only a duty made up entirely of Positioning legs has no check-out;
+    // once a PAX, Ferry or Lineage leg is flown, the duty gets its check-out even when it ends with Positioning.
     r.lastType = legs[legs.length - 1].type;
-    r.checkOutNormal = r.lastType === 'Positioning' ? 0 : REF.CheckOut;
+    r.posOnly = legs.every(l => l.type === 'Positioning');
+    r.checkOutNormal = r.posOnly ? 0 : REF.CheckOut;
     r.checkOut = r.checkOutNormal;
     r.coNormal = r.on + r.checkOutNormal;
     const coIn = parseHM(day.checkout);
@@ -590,6 +592,9 @@
       else r.warnings.push('Check-out cannot be earlier than the normal check-out.');
     }
     r.lateCheckout = Math.max(0, r.co - r.coNormal);
+    // Late check-out for a mandatory operational need: the full CP rest is given from the late check-out.
+    // Any other late check-out comes off the CP rest (rest block below).
+    r.coOps = r.coMandatory && r.lateCheckout > 0;
     r.duty = r.co - r.ci;
     r.fdp = r.on - r.ci;
 
@@ -661,13 +666,17 @@
     } else {
       r.restNeed = need;
       r.eciMin = r.co + need;                         // Y: Earliest CI (min rest)
-      // No company-policy rest after a duty made up only of Positioning legs.
-      // (It depends on today's duty, not on the next day's departure type.)
-      r.posOnly = legs.every(l => l.type === 'Positioning');
-      r.cpBase = r.posOnly ? 0 : cpr(need, r.hb, r.tzr, '');
-      // Non-mandatory late C/O consumes the CP buffer from the normal C/O.
-      // Mandatory operational late C/O keeps the rest duration unchanged and starts rest at actual C/O.
-      r.cp = r.coMandatory ? r.cpBase : Math.max(0, r.cpBase - r.lateCheckout);
+      // Company policy rest: 2:00, rest + CP never over 18:00, none after a Positioning-only duty
+      // (it depends on today's duty, not on the next day's departure type).
+      // CP rest is there to buffer a late check-out, so a late C/O is taken off it:
+      //   Rest given = legal rest (duty incl. late C/O) + CP rest − late C/O
+      // Up to 2:00 late, the earliest check-in stays where the normal check-out would have put it.
+      // The legal minimum rest always runs from the actual check-out, so it is never cut.
+      // Late C/O for a mandatory operational need: the full CP rest, counted from the late check-out.
+      r.cpFull = r.posOnly ? 0 : cpr(need, r.hb, r.tzr, '');
+      r.cpBase = r.cpFull;                            // same value under its earlier name
+      r.cpCut = r.coOps ? 0 : Math.min(r.cpFull, r.lateCheckout);
+      r.cp = r.cpFull - r.cpCut;
       r.eciCp = r.eciMin + r.cp;                      // Z: Earliest CI w/ CP
     }
     r.complete = true;
@@ -824,7 +833,8 @@
           const floor = restFloor(r.hb, r.tzr, r.maxTz);
           if (typeof floor === 'string') return null;
           const minNeed = Math.min(floor + (r.ext ? r.extRestAdd : 0), tzrAtHome(r.hb, r.tzr) ? Infinity : REF.Rest_Cap);
-          const minCp = r.posOnly ? 0 : cpr(minNeed, r.hb, r.tzr, '');
+          const cpF = r.posOnly ? 0 : cpr(minNeed, r.hb, r.tzr, '');
+          const minCp = cpF - (r.coOps ? 0 : Math.min(cpF, r.lateCheckout || 0));   // a late C/O comes off the CP rest
           if (r.co + minNeed + minCp > sched) return null;   // short even with the shortest possible duty
           return r.ci + (r.eciCp - sched);                    // the rest shrinks 1:1 with the duty down to the floor
         });

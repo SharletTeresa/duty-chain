@@ -285,8 +285,11 @@
     if (k === 'eciCp' && r.posOnly && v != null) {
       return `${clock(v, r.dateAbs, r, apt)} <span class="auto-tag" title="No company-policy rest after a Positioning-only duty">no CP</span>`;
     }
-    if ((k === 'co' || k === 'duty') && r.checkOut === 0) {
-      return `${c.f === 'clock' ? clock(v, r.dateAbs, r, apt) : dur(v)} <span class="auto-tag" title="No check-out after a Positioning leg">no CO</span>`;
+    if (k === 'co' && r.lateCheckout > 0) {
+      return `${clock(v, r.dateAbs, r, apt)} <span class="auto-tag co-tag${r.coOps ? ' ops' : ''}" title="${r.coOps ? 'Late check-out for an operational need: full CP rest from the late check-out' : 'Late check-out: taken off the CP rest'}">${r.coOps ? 'ops' : 'late'} +${dur(r.lateCheckout)}</span>`;
+    }
+    if (k === 'eciCp' && r.cpCut > 0) {
+      return `${clock(v, r.dateAbs, r, apt)} <span class="auto-tag" title="CP rest ${dur(r.cpFull)} − ${dur(r.cpCut)} late check-out">CP −${dur(r.cpCut)}</span>`;
     }
     switch (c.f) {
       case 'clock': return clock(v, r.dateAbs, r, apt);
@@ -446,6 +449,12 @@
         <div class="duty-inputs">
           <label class="inp"><span>Check-in <span class="xl">B</span> <span class="lock-tag" data-out="cilock-${i}"></span></span>
             <input class="field w-time" id="d${i}-ci" data-day="${i}" data-field="ci" value="${esc(d.ci)}" inputmode="numeric" maxlength="5" autocomplete="off"><span class="tz-hint" data-out="tzh-${i}-ci"></span></label>
+          <div class="co-box">
+            <label class="inp"><span>Check-out <span class="xl">P</span> <span class="lock-tag" data-out="colate-${i}"></span></span>
+              <input class="field w-time" id="d${i}-co" data-day="${i}" data-field="checkout" value="${esc(d.checkout || '')}" inputmode="numeric" maxlength="5" autocomplete="off" title="Blank = normal check-out. Type a later time for a late check-out."><span class="tz-hint" data-out="tzh-${i}-co"></span></label>
+            <label class="switch co-ops" id="d${i}-coops-wrap" hidden title="Late check-out for a mandatory operational need: the rest, with the full 2:00 CP rest, runs from the late check-out. Otherwise the late check-out is taken off the CP rest.">
+              <input type="checkbox" id="d${i}-coops" data-day="${i}" data-field="checkoutMandatory"${d.checkoutMandatory ? ' checked' : ''}> Operational need</label>
+          </div>
           <label class="inp"><span>Scheduled check-in, next duty <span class="xl">AD</span></span>
             <input class="field w-time" id="d${i}-nextci" data-day="${i}" data-field="nextCi" value="${esc(nextVal)}" inputmode="numeric" maxlength="5" autocomplete="off"${isLast ? ' placeholder="HH:MM"' : ''}></label>
           ${isLast ? `<label class="inp"><span>Next departure type <span class="xl">AA</span></span>
@@ -556,13 +565,16 @@
         const rTone = pillTone(r.buffer);
         html += meterHTML('Rest', dur(r.restAvailable), needTxt, need ? r.restAvailable / need * 100 : 100, rTone,
           r.buffer < 0 ? 'Short' : rTone === 'tone-watch' ? 'Observe' : 'OK',
-          `Rest ${dur(r.restAvailable)} until the next check-in · ${dur(r.restNeed)} minimum${r.ext ? ' (incl. +' + dur(r.extRestAdd) + ' after the extension)' : ''}${r.cp ? ' + ' + dur(r.cp) + ' CP' : ''} required (${signed(r.buffer)})`);
+          `Rest ${dur(r.restAvailable)} until the next check-in · ${dur(r.restNeed)} minimum${r.ext ? ' (incl. +' + dur(r.extRestAdd) + ' after the extension)' : ''}${cpText(r)} required (${signed(r.buffer)})`);
       } else {
         html += meterHTML('Rest', '- - -', needTxt, 0, '', 'No next duty', `Required rest ${needTxt}. Set the next check-in to check it.`);
       }
     }
     return html;
   }
+
+  // " + 1:20 CP (2:00 − 0:40 late C/O)" — the company-policy rest added to the minimum rest
+  const cpText = r => !r.cpFull ? '' : ` + ${dur(r.cp)} CP` + (r.cpCut ? ` (${dur(r.cpFull)} − ${dur(r.cpCut)} late C/O)` : r.coOps ? ' from the late C/O (operational need)' : '');
 
   const kv = (k, r, extra) => `<div class="kv${extra ? ' extra' : ''}"><dt>${esc(label(k))} ${letter(k)}</dt><dd>${cell(k, r)}</dd></div>`;
 
@@ -597,10 +609,11 @@
     const place = (lastLeg.to || '').toUpperCase();
     const cpUsed = r.eciApplied - r.eciMin;
     const tone = r.buffer < 0 ? 'tone-bad' : r.buffer < R.REF.Watch_Threshold ? 'tone-watch' : 'tone-ok';
+    const cpNote = r.cpCut ? ` <span class="muted">(${dur(r.cpFull)} − ${dur(r.cpCut)} late C/O)</span>` : r.coOps ? ' <span class="muted">(from the late C/O, operational need)</span>' : '';
     return `
       <span class="rest-title">Rest${place ? ' at ' + esc(place) : ''}</span>
       <span>Available <span class="rest-val">${dur(r.restAvailable)}</span></span><span class="sep">|</span>
-      <span>Required <span class="rest-val">${dur(r.restNeed)}</span>${cpUsed ? ` + <span class="rest-val">${dur(cpUsed)}</span> CP` : ''}</span><span class="sep">|</span>
+      <span>Required <span class="rest-val">${dur(r.restNeed)}</span>${r.cpFull ? ` + <span class="rest-val">${dur(cpUsed)}</span> CP${cpNote}` : ''}</span><span class="sep">|</span>
       <span>Buffer <span class="rest-val ${tone}">${signed(r.buffer)}</span></span>`;
   }
 
@@ -786,7 +799,7 @@
     woclRanges(first.utcOffset, start, end).forEach(([a, b]) => { html += `<div class="ct-wocl" style="left:${X(a)}px;width:${W(a, b)}px"><span>WOCL</span></div>`; });
 
     const handle = (kind, i, j, abs, label) => {
-      const id = kind === 'ci' ? `h-ci-${i}` : kind === 'ci2' ? `h-ci2-${i}` : `h-${kind}-${i}-${j}`;
+      const id = kind === 'ci' ? `h-ci-${i}` : kind === 'ci2' ? `h-ci2-${i}` : kind === 'co' ? `h-co-${i}` : `h-${kind}-${i}-${j}`;
       const hr = results[i];
       const hApt = kind === 'on' ? arrApt(hr, j) : kind === 'ci2' ? arrApt(hr, j - 1) : kind === 'ci' ? firstDep(hr) : depApt(hr, j);
       return `<button type="button" class="ct-h ct-h-${kind}${drag && drag.id === id ? ' dragging' : ''}" id="${id}" data-drag="${kind}" data-day="${i}"${kind === 'ci' ? '' : ` data-leg="${j}"`} style="left:${X(abs)}px" aria-label="${label} ${hm(abs)} UTC. Drag, or use the arrow keys to move it 5 minutes."><span>${vtz(abs, hr, hApt)}</span></button>`;
@@ -843,7 +856,12 @@
         g += handle('off', i, j, t.off, `Day ${i + 1} leg ${j + 1} off-block`);
         g += handle('on', i, j, t.on, `Day ${i + 1} leg ${j + 1} on-block`);
       });
-      if (r.co > r.on) g += `<button type="button" class="ct-seg ct-co${r.coCustom ? ' custom' : ''}${r.coMandatory ? ' mandatory' : ''}" data-co-edit="1" data-day="${i}" style="left:${X(r.on)}px;width:${W(r.on, r.co)}px" title="Check-out ${vtz(r.co, r, lastArr(r))}. Click to type or drag the C/O handle."></button>`;
+      if (r.co > r.on) {
+        const coWhy = !r.lateCheckout ? 'normal check-out'
+          : r.coOps ? `late +${dur(r.lateCheckout)}, operational need: full CP rest from the late check-out`
+          : `late +${dur(r.lateCheckout)}, taken off the CP rest`;
+        g += `<button type="button" class="ct-seg ct-co${r.lateCheckout ? ' late' : ''}${r.coOps ? ' ops' : ''}" data-co-edit="1" data-day="${i}" style="left:${X(r.on)}px;width:${W(r.on, r.co)}px" title="Check-out ${vtz(r.co, r, lastArr(r))} (${coWhy}). Click to type or drag the C/O handle."></button>`;
+      }
       g += handle('co', i, lt.length - 1, r.co, `Day ${i + 1} check-out`);
       const L = lobPick(r);
       if (L && L.t != null && !L.open) {
@@ -883,7 +901,7 @@
       if (next && next.complete && r.eciApplied != null) {
         const bTone = toneOf(r.buffer, R.REF.Watch_Threshold);
         groups[i + 1] =
-          `<div class="ct-rest ${bTone}" style="left:${X(r.co)}px;width:${W(r.co, next.ci)}px" title="Rest ${dur(next.ci - r.co)} available · ${dur(r.restNeed)} minimum${r.cp ? ' + ' + dur(r.cp) + ' CP' : ''} required"><span class="ct-chip"><small>Rest</small><b>${dur(next.ci - r.co)}</b><i>/ ${dur(r.eciApplied - r.co)}</i><em>${signed(r.buffer)}</em></span></div>` +
+          `<div class="ct-rest ${bTone}" style="left:${X(r.co)}px;width:${W(r.co, next.ci)}px" title="Rest ${dur(next.ci - r.co)} available · ${dur(r.restNeed)} minimum${cpText(r)} required"><span class="ct-chip"><small>Rest</small><b>${dur(next.ci - r.co)}</b><i>/ ${dur(r.eciApplied - r.co)}</i><em>${signed(r.buffer)}</em></span></div>` +
           `<div class="ct-minrest ${bTone}" style="left:${X(r.eciApplied)}px" title="Earliest check-in after minimum rest${r.cp ? ' + CP' : ''}: ${vtz(r.eciApplied, r, lastArr(r))}"><span class="ct-chip dashed"><small>Earliest CI</small><b>${vt(r.eciApplied, r, lastArr(r))}</b></span></div>` +
           groups[i + 1];
       }
@@ -933,7 +951,9 @@
     const l0 = day.legs[0];
     if (kind === 'co') {
       const r = lastResults[i];
-      day.checkout = hm(Math.max(r.coNormal != null ? r.coNormal : r.on, abs));
+      const normal = r.coNormal != null ? r.coNormal : r.on;
+      // dragged back to (or before) the normal check-out: no late check-out any more
+      day.checkout = abs > normal ? hm(abs) : '';
     } else if (kind === 'ci2') {
       const res = lastResults[i], sp = res.split;
       if (!sp) return;
@@ -1115,6 +1135,7 @@
     return {
       ci: ciTyped ? r.ci : null,
       ci2: Number.isFinite(R.parseHM(day.ci2)) && r.split && r.split.ci2 != null ? r.split.ci2 : null,
+      co: Number.isFinite(R.parseHM(day.checkout)) && r.co != null ? r.co : null,   // a late check-out moves with the duty
       offs: day.legs.map((l, j) => Number.isFinite(R.parseHM(l.off)) ? r.legTimes[j].off : null),
       ons: day.legs.map((l, j) => Number.isFinite(R.parseHM(l.on)) ? r.legTimes[j].on : null),
       anchor: ciAnchored ? r.ci : r.legTimes[0].off
@@ -1124,6 +1145,7 @@
     const day = state.days[i];
     if (base.ci != null) day.ci = hm(base.ci + delta);
     if (base.ci2 != null) day.ci2 = hm(base.ci2 + delta);
+    if (base.co != null) day.checkout = hm(base.co + delta);
     base.offs.forEach((t, j) => { if (t != null) day.legs[j].off = hm(t + delta); });
     base.ons.forEach((t, j) => { if (t != null) day.legs[j].on = hm(t + delta); });
     day.date = new Date(Math.floor((base.anchor + delta) / R.DAY) * R.DAY * 60000).toISOString().slice(0, 10);
@@ -1721,6 +1743,13 @@
       { label: 'Standard report', hint: day.legs[0] ? dur(R.depOffset(day.legs[0].type)) : '', disabled: !(lastResults[i] && (lastResults[i].ciExtra || lastResults[i].ciCustom)),
         run: () => { pushHistory(); setExtraReport(i, 0); save(); update(); } },
       { sep: true },
+      { head: `Check-out <span>a late C/O comes off the CP rest</span>` },
+      { label: 'Change check-out…', hint: lastResults[i] && lastResults[i].co != null ? hm(lastResults[i].co) + ' UTC' : '', disabled: !byId(`h-co-${i}`),
+        run: () => { const h = byId(`h-co-${i}`); if (h) openEditor(h); } },
+      { label: 'Late C/O: operational need', on: !!(lastResults[i] && lastResults[i].coOps),
+        disabled: !(lastResults[i] && lastResults[i].lateCheckout > 0), hint: lastResults[i] && lastResults[i].lateCheckout > 0 ? 'full CP from late C/O' : 'no late C/O',
+        run: () => { pushHistory(); day.checkoutMandatory = !day.checkoutMandatory; save(); update(); } },
+      { sep: true },
       ...[['std', 'Standard'], ['ext', 'Extension'], ['split', 'Split duty']].map(([v, name]) => ({
         label: name, on: (day.dutyType || 'std') === v, disabled: v === 'split' && day.legs.length < 2, hint: v === 'split' && day.legs.length < 2 ? 'needs 2 legs' : '',
         run: () => { const sel = byId(`d${i}-dtype`); if (sel) { sel.value = v; onField({ target: sel }); } }
@@ -2280,6 +2309,24 @@
       const hint = (abs, apt) => viewTz === 'utc' || abs == null ? '' : `= ${vtz(abs, r, apt)}`;
       setOut(`tzh-${i}-ci`, hint(r.ci, firstDep(r)));
       setOut(`tzh-${i}-ci2`, r.split && r.split.ci2 != null ? hint(r.split.ci2, arrApt(r, r.split.k)) : '');
+      // check-out: blank shows the normal check-out; a later time is a late check-out
+      const coEl = byId(`d${i}-co`);
+      if (coEl) {
+        syncVal(coEl, day.checkout || '');
+        setCalc(coEl, r.co, !String(day.checkout || '').trim(), r.dateAbs);
+        coEl.classList.toggle('late', r.lateCheckout > 0);
+      }
+      setOut(`tzh-${i}-co`, r.co != null ? hint(r.co, lastArr(r)) : '');
+      setOut(`colate-${i}`, r.lateCheckout > 0
+        ? `<span class="co-late${r.coOps ? ' ops' : ''}">late +${dur(r.lateCheckout)} · ${r.coOps ? 'full CP from late C/O' : `CP −${dur(r.cpCut || 0)}`}</span> <button type="button" class="link-btn reset-ci" data-act="co-reset" data-day="${i}" title="Back to the normal check-out">Reset</button>`
+        : '');
+      const opsWrap = byId(`d${i}-coops-wrap`);
+      if (opsWrap) {
+        opsWrap.hidden = !(r.lateCheckout > 0);   // only asked when there is a late check-out
+        opsWrap.classList.toggle('on', !!r.coOps);
+      }
+      const opsCb = byId(`d${i}-coops`);
+      if (opsCb) opsCb.checked = !!day.checkoutMandatory;
       (r.legTimes || []).forEach((t, j) => {
         const l = day.legs[j];
         setOut(`tzh-${i}-${j}-off`, hint(t.off, t.from));
@@ -2705,7 +2752,7 @@
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
     const act = btn.dataset.act, i = +btn.dataset.day;
-    if (['add-leg', 'del-leg', 'add-day', 'del-day', 'tl-add-day', 'tl-del-leg', 'ci-reset', 'ci2-reset'].includes(act)) pushHistory();
+    if (['add-leg', 'del-leg', 'add-day', 'del-day', 'tl-add-day', 'tl-del-leg', 'ci-reset', 'ci2-reset', 'co-reset'].includes(act)) pushHistory();
     if (act === 'add-leg') {
       const legs = state.days[i].legs;
       const prev = legs[legs.length - 1];
@@ -2816,6 +2863,12 @@
       return;
     } else if (act === 'collapse-all' || act === 'expand-all') {
       state.days.forEach((d, k) => setCollapsed(k, act === 'collapse-all'));
+      return;
+    } else if (act === 'co-reset') {
+      state.days[i].checkout = '';
+      state.days[i].checkoutMandatory = false;
+      save();
+      update();
       return;
     } else if (act === 'ci-reset') {
       state.days[i].ci = '';

@@ -1162,8 +1162,28 @@ button.ct-report:hover span { background: var(--accent); }
 .ct-wocl-acclim input { width: 13px; height: 13px; margin: 0; accent-color: var(--accent); }
 @media (max-width: 760px) { .ct-wocl-zone { max-width: 78px; } .ct-wocl-acclim span { display: none; } }
 
-/* Editable check-out on duty cards and Chain timeline */
-.co-mandatory { align-self: end; padding-bottom: 6px; font-size: 13px; }
-.ct-co { border: 0; cursor: ew-resize; }
-.ct-co.custom { opacity: .72; background: var(--accent); }
-.ct-co.mandatory { background: var(--watch); opacity: .78; }
+.ct-co { border:0; cursor:pointer; }
+.ct-co.custom { background:var(--accent); opacity:.72; }
+.ct-co.mandatory { background:var(--watch); opacity:.8; }
+
+/* ---------- check-out and late check-out ---------- */
+/* C/O handle: a small round knob at the end of the check-out bar (it had no size before, so it never showed) */
+.ct-h-co { top: 76px; width: 14px; height: 14px; border-radius: 50%; border-width: 2px; border-color: var(--muted); z-index: 4; }
+.ct-h-co:hover, .ct-h-co.dragging { border-color: var(--accent); }
+/* normal check-out: the faint grey bar; a late C/O (comes off the CP rest): amber hatching */
+.ct-co.late { background: repeating-linear-gradient(135deg, var(--watch) 0 3px, color-mix(in srgb, var(--watch) 25%, transparent) 3px 6px); opacity: 1; }
+/* late C/O for an operational need (less common): solid amber with an OPS tag above it */
+.ct-co.ops { background: var(--watch); opacity: 1; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 35%, transparent); }
+.ct-co.ops::after { content: 'OPS'; position: absolute; left: 0; bottom: calc(100% + 2px); font: 700 8.5px/1 var(--f-display); letter-spacing: .1em; color: var(--watch); }
+
+/* day card: the check-out box, with "Operational need" under it only when there is a late check-out */
+.co-box { display: grid; gap: 2px; align-content: start; }
+.co-ops { padding: 0; font-size: 12px; font-weight: 500; color: var(--muted); gap: 6px; }
+.co-ops[hidden] { display: none; }
+.co-ops input { width: 14px; height: 14px; accent-color: var(--watch); }
+.co-ops.on { color: var(--watch); font-weight: 600; }
+.field.late { border-color: var(--watch); }
+.co-late { color: var(--watch); }
+.co-late.ops { font-weight: 700; }
+.co-tag { color: var(--watch); }
+.co-tag.ops { font-weight: 700; }
