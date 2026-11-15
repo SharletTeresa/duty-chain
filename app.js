@@ -954,6 +954,7 @@
       const normal = r.coNormal != null ? r.coNormal : r.on;
       // dragged back to (or before) the normal check-out: no late check-out any more
       day.checkout = abs > normal ? hm(abs) : '';
+      if (!(abs > normal)) day.checkoutMandatory = false;
     } else if (kind === 'ci2') {
       const res = lastResults[i], sp = res.split;
       if (!sp) return;
@@ -1227,9 +1228,25 @@
     box.className = 'ct-editor';
     box.style.left = (rect.left + rect.width / 2) + 'px';
     box.style.top = (rect.top - 6) + 'px';
-    box.innerHTML = `<label><span>${names[kind]} · UTC</span><input id="ct-editor-input" value="${hm(cur)}" inputmode="numeric" maxlength="5" autocomplete="off"></label><small>Enter to set · Esc to cancel</small>`;
+    // check-out: an "Operational need" tickbox, shown while the time typed is a late check-out
+    const res = lastResults[i], day = state.days[i];
+    const coNormal = kind === 'co' && res && res.coNormal != null ? res.coNormal : null;
+    const opsBox = coNormal == null ? '' : `<label class="ct-editor-ops${day.checkoutMandatory ? ' on' : ''}" title="Late check-out for a mandatory operational need: the full CP rest runs from the late check-out"><input type="checkbox" id="ct-editor-ops"${day.checkoutMandatory ? ' checked' : ''}> Operational need</label>`;
+    box.innerHTML = `<label><span>${names[kind]} · UTC</span><input id="ct-editor-input" value="${hm(cur)}" inputmode="numeric" maxlength="5" autocomplete="off"></label>${opsBox}<small>Enter to set · Esc to cancel</small>`;
     document.body.appendChild(box);
-    const inp = box.querySelector('input');
+    const inp = box.querySelector('#ct-editor-input');
+    const ops = box.querySelector('#ct-editor-ops');
+    const absOf = t => cur + R.clockDiff(t, R.mod(cur));
+    const showOps = () => {
+      if (!ops) return;
+      const t = R.parseHM(inp.value);
+      ops.parentNode.hidden = !(Number.isFinite(t) && absOf(t) > coNormal);   // only for a late check-out
+    };
+    showOps();
+    inp.addEventListener('input', () => { inp.classList.remove('invalid'); showOps(); });
+    if (ops) ops.addEventListener('change', () => { ops.parentNode.classList.toggle('on', ops.checked); inp.focus(); });
+    // clicks on the tickbox keep the focus in the time box, so the editor stays open
+    box.addEventListener('mousedown', ev => { if (ev.target !== inp) ev.preventDefault(); });
     inp.focus(); inp.select();
     inp.addEventListener('keydown', ev => {
       if (ev.key === 'Escape') { ev.preventDefault(); closeEditor(); }
@@ -1239,10 +1256,11 @@
         if (!Number.isFinite(t)) { inp.classList.add('invalid'); return; }
         pushHistory();
         closeEditor();
-        applyTime(kind, i, j, cur + R.clockDiff(t, R.mod(cur)), true);
+        if (ops) day.checkoutMandatory = ops.checked;
+        applyTime(kind, i, j, absOf(t), true);
       }
     });
-    inp.addEventListener('blur', () => setTimeout(closeEditor, 0));
+    inp.addEventListener('blur', () => setTimeout(() => { if (!box.contains(document.activeElement)) closeEditor(); }, 0));
   }
   function closeEditor() { document.querySelectorAll('.ct-editor').forEach(b => b.remove()); }
 

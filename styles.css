@@ -1187,3 +1187,12 @@ button.ct-report:hover span { background: var(--accent); }
 .co-late.ops { font-weight: 700; }
 .co-tag { color: var(--watch); }
 .co-tag.ops { font-weight: 700; }
+/* legend: check-out, late check-out, late check-out for an operational need */
+.k-co { background: var(--muted); opacity: .45; }
+.k-co-late { background: repeating-linear-gradient(135deg, var(--watch) 0 3px, color-mix(in srgb, var(--watch) 25%, transparent) 3px 6px); }
+.k-co-ops { background: var(--watch); }
+/* timeline check-out box: "Operational need" under the time, only for a late check-out */
+.ct-editor .ct-editor-ops { display: flex; align-items: center; gap: 6px; padding: 2px 0; font: 500 12px/1.2 var(--f-body); color: var(--muted); cursor: pointer; white-space: nowrap; }
+.ct-editor .ct-editor-ops[hidden] { display: none; }
+.ct-editor .ct-editor-ops input { width: 14px; height: 14px; margin: 0; padding: 0; border: 0; accent-color: var(--watch); cursor: pointer; }
+.ct-editor .ct-editor-ops.on { color: var(--watch); font-weight: 600; }
