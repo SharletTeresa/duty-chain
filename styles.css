@@ -1196,3 +1196,6 @@ button.ct-report:hover span { background: var(--accent); }
 .ct-editor .ct-editor-ops[hidden] { display: none; }
 .ct-editor .ct-editor-ops input { width: 14px; height: 14px; margin: 0; padding: 0; border: 0; accent-color: var(--watch); cursor: pointer; }
 .ct-editor .ct-editor-ops.on { color: var(--watch); font-weight: 600; }
+/* time cursor: the two lines inside the bubble (local, then UTC) sit under each other; the bubble style above
+   also matched them, which pinned both lines to the same spot so the UTC line covered the local one */
+.ct-cursor > span > span { position: static; top: auto; left: auto; padding: 0; background: none; border-radius: 0; color: inherit; }
