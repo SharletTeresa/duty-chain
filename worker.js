@@ -18,7 +18,7 @@ How to read the bars:
 
 Which legs to take:
 - List every flight leg in time order (earliest first).
-- Ground-time labels such as "15m" or "0h" are not relevant.
+- Ground-time labels between bars, such as "15m ELLX" or "0h LYBE", are not relevant: they show how long the aircraft stays at that airport. They are not flights, and their ICAO code is not a departure or an arrival.
 - Ignore names, crew codes, flight numbers, aircraft and any other text except ICAO codes and times.
 - Do not invent flights. If a time is not shown, use null.
 
