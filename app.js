@@ -1433,28 +1433,38 @@
     const head = `<div class="peek-head"><b>Day ${i + 1}</b><span class="muted">${esc(day.date || '')}</span><span class="peek-route">${esc(codes)}</span>
       ${r.complete ? `<span class="pill ${statusTone(r.status)}">${esc(r.status)}</span>` : ''}</div>`;
     if (!r.complete) return head + `<p class="muted peek-note">Incomplete: ${esc((r.errors[0] || r.warnings[0] || 'add the times'))}</p>`;
-    // only what the timeline does not already show
-    const row = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+    // only what the timeline does not already show; each row shows the figure, the explanation sits behind an ⓘ
+    const info = t => !t ? '' : `<span class="peek-i" tabindex="0" aria-label="${esc(t)}">i<span class="peek-tip" role="tooltip">${esc(t)}</span></span>`;
+    const row = (k, v, t) => `<div><dt>${k}${info(t)}</dt><dd>${v}</dd></div>`;
     const buf = v => `<span class="${v < 0 ? 'tone-bad' : v < R.REF.Watch_Threshold ? 'tone-watch' : 'tone-ok'}">${signed(v)}</span>`;
     const parts = [`${dur(r.baseMax)}`];
     if (r.woclDed) parts.push(`− ${dur(r.woclDed)} WOCL`);
     if (r.sectorDed) parts.push(`− ${dur(r.sectorDed)} sectors`);
-    if (r.ext) parts.push(`+ ${dur(R.REF.Ext_FDP)} ext`);
+    if (r.ext) parts.push(`+ ${dur(R.REF.Ext_FDP)} extension`);
     const sum = r.baseMax - r.woclDed - r.sectorDed + (r.ext ? R.REF.Ext_FDP : 0);
-    if (Math.floor(sum + 1e-9) > r.maxFdp) parts.push(`→ night cap`);
-    const tz = r.tzDiff != null ? `${Math.round(r.tzDiff * 100) / 100} h <span class="muted">· TZR ${String(r.tzr).startsWith('TZR') ? 'yes' : 'no'}</span>` : '<span class="muted">- - -</span>';
+    if (Math.floor(sum + 1e-9) > r.maxFdp) parts.push(`→ capped at the night limit ${dur(R.REF.Night_MaxFDP)}`);
+    const maxWhy = parts.length > 1 ? `${dur(r.maxFdp)} = ${parts.join(' ')}` : `${dur(r.baseMax)} base, no deductions`;
+    const tzr = String(r.tzr).startsWith('TZR');
+    const sp = r.split && r.split.ground != null ? r.split : null;
+    const restWhy = r.eciApplied == null ? '' : `Minimum rest ends ${vtz(r.eciMin, r, lastArr(r))}` +
+      (r.cp ? `, + ${dur(r.cp)} company policy rest` : '') +
+      (r.cpCut ? ` (${dur(r.cpFull)} − ${dur(r.cpCut)} late check-out)` : r.coOps ? ' from the late check-out (operational need)' : '') + '.';
     return head + `<div class="peek-meters">${headHTML(r)}</div>
       <dl class="peek-kv">
         ${row('Check-in', vtz(r.ci, r, firstDep(r)))}
-        ${row('FDP buffer', buf(r.margin))}
-        ${r.splitValid ? row('DP buffer', buf(r.dpMargin)) : ''}
-        ${r.split && r.split.ground != null ? row(`${r.splitValid ? esc(r.breakType) : 'Break'} <span class="muted">incl. CO + CI</span>`, `<span class="${r.splitValid ? '' : 'tone-bad'}">${dur(r.split.ground)}</span>${r.splitValid ? '' : ' <span class="tone-bad">too short</span>'}`) : ''}
-        ${row('Rest buffer', r.buffer != null ? buf(r.buffer) : '<span class="muted">no next duty</span>')}
-        ${r.eciApplied != null ? row('Earliest next CI', `${vtz(r.eciApplied, r, lastArr(r))}${r.cp ? ` <span class="muted">· min rest ${vt(r.eciMin, r, lastArr(r))}</span>` : ''}`) : ''}
-        ${row('WOCL overlap', r.woclOverlap ? `${dur(r.woclOverlap)} <span class="muted">· ${r.woclFlag === 'YES starts' ? 'starts in it' : 'crosses'} · −${dur(r.woclDed)}</span>` : '<span class="muted">none</span>')}
-        ${row('Max FDP', `${dur(r.maxFdp)} <span class="muted">${parts.length > 1 ? '= ' + parts.join(' ') : '· no deductions'}</span>`)}
-        ${row('Time zones', tz)}
-        ${r.ext && !r.restError ? row('Rest after ext.', `+${dur(r.extRestAdd)}`) : ''}
+        ${row('FDP buffer', buf(r.margin), `Time left before Max FDP (${dur(r.maxFdp)}).`)}
+        ${r.splitValid ? row('DP buffer', buf(r.dpMargin), `Time left before Max DP (${dur(r.maxDp)}) for this ${r.breakType.toLowerCase()} duty.`) : ''}
+        ${sp ? row(r.splitValid ? esc(r.breakType) : 'Break', `<span class="${r.splitValid ? '' : 'tone-bad'}">${dur(sp.ground)}</span>`,
+          `On-block to off-block, including the 0:15 check-out and 0:30 check-in.` + (r.splitValid ? '' : ` Too short: a Break needs ${dur(R.REF.Break_MinGap)} and a Split ${dur(R.REF.Split_MinGap)} without them, so the day counts as a standard duty.`)) : ''}
+        ${row('Rest buffer', r.buffer != null ? buf(r.buffer) : '<span class="muted">–</span>', r.buffer != null ? 'Time between the earliest legal check-in (minimum rest + CP) and the next check-in.' : 'No next duty in the chain to check the rest against.')}
+        ${r.eciApplied != null ? row('Earliest next CI', vtz(r.eciApplied, r, lastArr(r)), restWhy) : ''}
+        ${row('WOCL overlap', dur(r.woclOverlap || 0), r.woclOverlap
+          ? `The FDP ${r.woclFlag === 'YES starts' ? 'starts in' : 'crosses'} the WOCL (02:00–05:59): Max FDP − ${dur(r.woclDed)}.`
+          : 'The FDP does not touch the WOCL (02:00–05:59).')}
+        ${row('Max FDP', dur(r.maxFdp), maxWhy)}
+        ${row('Time zones', r.tzDiff != null ? `${Math.round(r.tzDiff * 100) / 100} h` : '<span class="muted">–</span>',
+          r.tzDiff != null ? `Winter time difference ${r.tzPair}. Time-zone rest (TZR): ${tzr ? 'applies' : 'not needed'} (from ${R.REF.TZR_Threshold} zones).` : 'Enter both airport codes to work it out.')}
+        ${r.ext && !r.restError ? row('Rest after ext.', `+${dur(r.extRestAdd)}`, `Added to the minimum rest after the extension: ${r.extRestWhy}.`) : ''}
       </dl>
       <p class="peek-foot muted">Click the tab for the full report</p>`;
   }
@@ -1462,12 +1472,20 @@
     const i = +tab.dataset.day;
     if (peekDay === i && byId('ct-peek')) return;
     clearTimeout(peekTimer);
+    clearTimeout(peekHideTimer);
     peekTimer = setTimeout(() => showPeek(tab, i), 280);
   }
+  // the summary stays open while the mouse moves from the tab onto it, so its ⓘ icons can be hovered
+  let peekHideTimer = 0;
+  function hidePeekSoon() { clearTimeout(peekHideTimer); peekHideTimer = setTimeout(hidePeek, 250); }
   function showPeek(tab, i) {
     if (!tab.isConnected || drag || (reportDay === i && reportLeg == null)) return;
     let p = byId('ct-peek');
-    if (!p) { p = document.createElement('div'); p.id = 'ct-peek'; p.className = 'ct-peek'; p.setAttribute('role', 'tooltip'); document.body.appendChild(p); }
+    if (!p) {
+      p = document.createElement('div'); p.id = 'ct-peek'; p.className = 'ct-peek'; p.setAttribute('role', 'tooltip'); document.body.appendChild(p);
+      p.addEventListener('pointerenter', () => clearTimeout(peekHideTimer));
+      p.addEventListener('pointerleave', hidePeekSoon);
+    }
     p.innerHTML = peekHTML(i);
     peekDay = i;
     const rc = tab.getBoundingClientRect();
@@ -1477,6 +1495,7 @@
   }
   function hidePeek() {
     clearTimeout(peekTimer);
+    clearTimeout(peekHideTimer);
     peekDay = null;
     const p = byId('ct-peek');
     if (p) p.remove();
@@ -2147,7 +2166,7 @@
     });
     sc.addEventListener('pointerout', e => {
       const tab = e.target.closest('.ct-tab');
-      if (tab && !(e.relatedTarget && (tab.contains(e.relatedTarget) || e.relatedTarget.closest('.ct-peek')))) hidePeek();
+      if (tab && !(e.relatedTarget && (tab.contains(e.relatedTarget) || e.relatedTarget.closest('.ct-peek')))) hidePeekSoon();
     });
     sc.addEventListener('pointerdown', hidePeek, true);
     sc.addEventListener('scroll', hidePeek, { passive: true });
