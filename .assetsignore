@@ -1,9 +1,20 @@
+# Files that Cloudflare should not serve as static assets
+
+# Git
 .git
 .gitignore
+
+# Cloudflare and Wrangler
 .assetsignore
 .wrangler
+
+# Dependencies
 node_modules
+
+# Worker source and config
 worker.js
 wrangler.jsonc
+
+# Docs and archives
 README.md
 *.zip

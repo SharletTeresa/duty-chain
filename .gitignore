@@ -1,6 +1,15 @@
+# OS files
 .DS_Store
 Thumbs.db
+
+# Editor settings
 .vscode/
+
+# Spreadsheets
 *.xlsx
+
+# Dependencies
 node_modules/
+
+# Wrangler local state
 .wrangler/

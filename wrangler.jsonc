@@ -1,13 +1,24 @@
-// Cloudflare settings for the website. Cloudflare reads this file on every deploy.
+// Cloudflare Worker configuration (read on every deploy)
 {
-  "name": "duty-chain",                 // must stay the same as the Worker's name in Cloudflare
-  "main": "worker.js",                  // the small backend (schedule reader)
+  // Worker name (must match the Worker name in Cloudflare)
+  "name": "duty-chain",
+
+  // Backend entry point (schedule reader API)
+  "main": "worker.js",
+
   "compatibility_date": "2026-10-01",
+
+  // Static assets served from this folder
   "assets": {
-    "directory": ".",                   // the website files are in this folder
+    "directory": ".",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]      // only /api/... goes to worker.js; everything else is served directly
+    // Only /api/* requests run the Worker; everything else is served directly
+    "run_worker_first": ["/api/*"]
   },
-  "ai": { "binding": "AI" },            // Workers AI, used to read schedule screenshots
-  "observability": { "enabled": true }  // logs in Cloudflare → the Worker → Observability
+
+  // Workers AI binding (worker.js currently reads screenshots with Azure OpenAI)
+  "ai": { "binding": "AI" },
+
+  // Enable logs in Cloudflare -> Worker -> Observability
+  "observability": { "enabled": true }
 }
