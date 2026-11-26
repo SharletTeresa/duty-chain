@@ -16,9 +16,6 @@
     "run_worker_first": ["/api/*"]
   },
 
-  // Workers AI binding (worker.js currently reads screenshots with Azure OpenAI)
-  "ai": { "binding": "AI" },
-
   // Enable logs in Cloudflare -> Worker -> Observability
   "observability": { "enabled": true }
 }

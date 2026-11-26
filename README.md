@@ -1,11 +1,6 @@
 # Duty Chain
 
-Duty Chain is a web-based planning tool for building chains of flight duties and checking them against the flight duty period (FDP), duty and rest limits of OM-A 7.4 and 7.5 (see reference below) together with company policy. All duty and rest calculations run in the browser.
-
-### Reference documents
-
-- [**VistaJet FDP Training (PDF)**](docs/VistaJet-FDP-Training.pdf)
-- [**VistaJet OM-A – Issue 3, Revision 10 (PDF)**](docs/VistaJet-OM-A-Issue-3-Revision-10.pdf)
+Duty Chain is a web-based planning tool for building chains of flight duties and checking them against the flight duty period (FDP), duty and rest limits of OM-A 7.4 and 7.5 together with company policy. All duty and rest calculations run in the browser.
 
 ## Features
 
@@ -47,7 +42,7 @@ Times are entered in UTC. The **Local** view displays each airport's local time,
 | `worker.js` | Cloudflare Worker: serves the site and forwards screenshots for reading |
 | `wrangler.jsonc` | Cloudflare configuration |
 | `.assetsignore` | Files that are not published with the website |
-| `docs/duty-rest-rules.pdf` | The duty and rest rules used by the website |
+| `DutyCalculator` | Source Excel workbook the rules were ported from (not published) |
 
 ### Hosting and deployment
 

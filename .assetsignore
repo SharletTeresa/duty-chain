@@ -15,6 +15,10 @@ node_modules
 worker.js
 wrangler.jsonc
 
+# Source spreadsheets
+DutyCalculator
+*.xlsx
+
 # Docs and archives
 README.md
 *.zip
