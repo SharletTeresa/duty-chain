@@ -1752,7 +1752,7 @@
         } else if (j > 0 && t.ground != null) {
           g += `<div class="ct-turn ${t.ground < 0 ? 'bad' : ''}" style="left:${X(lt[j - 1].on)}px;width:${W(lt[j - 1].on, t.off)}px" title="Turnaround ${dur(t.ground)}"></div>`;
         }
-        g += `<button type="button" class="ct-seg ct-leg ${TYPE_CLASS(l.type)}${drag && ((drag.kind === 'leg' && drag.i === i && drag.j === j) || (drag.kind === 'multi' && picked.has(pk(i, j)))) ? ' dragging' : ''}${picked.has(pk(i, j)) ? ' is-picked' : ''}${reportDay === i && reportLeg === j ? ' is-sel' : ''}${menuLeg && menuLeg.i === i && menuLeg.j === j ? ' is-menu' : ''}" id="lg-${i}-${j}" data-goto-leg="${j}" data-day="${i}" style="left:${X(t.off)}px;width:${W(t.off, t.on)}px" title="Day ${i + 1} leg ${j + 1} · ${esc(legCodes(l))} · ${vtz(t.off, r, t.from)} – ${vtz(t.on, r, t.to)} · ${dur(t.block)}. Click: type and options · Ctrl/Shift+click: select several legs · double-click: day report."><span class="lg-r">${esc(legCodes(l))}</span><span class="lg-t">${vt(t.off, r, t.from)}–${vt(t.on, r, t.to)}</span></button>`;
+        g += `<button type="button" class="ct-seg ct-leg ${TYPE_CLASS(l.type)}${drag && ((drag.kind === 'leg' && drag.i === i && drag.j === j) || (drag.kind === 'multi' && picked.has(pk(i, j)))) ? ' dragging' : ''}${picked.has(pk(i, j)) ? ' is-picked' : ''}${reportDay === i && reportLeg === j ? ' is-sel' : ''}${menuLeg && menuLeg.i === i && menuLeg.j === j ? ' is-menu' : ''}" id="lg-${i}-${j}" data-goto-leg="${j}" data-day="${i}" style="left:${X(t.off)}px;width:${W(t.off, t.on)}px" title="Day ${i + 1} leg ${j + 1} · ${esc(legCodes(l))} · ${vtz(t.off, r, t.from)} – ${vtz(t.on, r, t.to)} · ${dur(t.block)}. Click: type and options · Ctrl/Shift+click: select several legs · double-click: day card."><span class="lg-r">${esc(legCodes(l))}</span><span class="lg-t">${vt(t.off, r, t.from)}–${vt(t.on, r, t.to)}</span></button>`;
         if (day.legs.length > 1) {
           g += `<button type="button" class="ct-leg-del" data-act="tl-del-leg" data-day="${i}" data-leg="${j}" style="left:${X(t.on)}px" title="Delete leg ${j + 1}" aria-label="Delete day ${i + 1} leg ${j + 1}">×</button>`;
         }
@@ -2697,7 +2697,7 @@
       <button type="button" class="icon-btn rp-nav" data-act="rp-next" aria-label="Next day"${i >= n - 1 ? ' disabled' : ''}>›</button>
       ${r && r.complete ? `<span class="pill ${statusTone(r.status)}">${esc(r.status)}</span>` : ''}
       <span class="rp-tools">
-        <button type="button" class="link-btn" data-act="rp-list">Back to the day list ↓</button>
+        <button type="button" class="link-btn" data-act="rp-list">Go to day report ↓</button>
         <button type="button" class="icon-btn" data-act="rp-close" aria-label="Close" title="Close">×</button>
       </span>`;
     if (html !== reportBarLast) {
@@ -3338,7 +3338,9 @@
           ? `<div class="ct-menu-head">${it.head}</div>`
           : it.sep
             ? '<div class="ct-menu-sep"></div>'
-            : `<button type="button" role="menuitem" data-k="${k}"${it.disabled ? ' disabled' : ''} class="${it.danger ? 'danger' : ''}${it.on ? ' on' : ''}">${it.icon ? `<i class="${it.icon}"></i>` : ''}${it.label}${it.hint ? `<small>${it.hint}</small>` : ''}</button>`
+            : it.chips
+              ? `<div class="ct-menu-chips" role="group" aria-label="${it.label}">${it.chips.map((c, ci) => `<button type="button" role="menuitemradio" aria-checked="${!!c.on}" data-k="${k}:${ci}" class="${c.on ? 'on' : ''}">${c.icon ? `<i class="${c.icon}"></i>` : ''}${c.label}</button>`).join('')}</div>`
+              : `<button type="button" role="menuitem" data-k="${k}"${it.disabled ? ' disabled' : ''} class="${it.danger ? 'danger' : ''}${it.watch ? ' watch' : ''}${it.on ? ' on' : ''}">${it.icon ? `<i class="${it.icon}"></i>` : ''}${it.label}${it.hint ? `<small>${it.hint}</small>` : ''}</button>`
       )
       .join('');
     document.body.appendChild(m);
@@ -3356,9 +3358,12 @@
         return;
       }
       closeMenu();
-      items[+b.dataset.k].run();
+      const [k, c] = b.dataset.k.split(':');
+      (c == null ? items[+k] : items[+k].chips[+c]).run();
     });
-    const first = m.querySelector('button:not([disabled])');
+    const first =
+      m.querySelector(':scope > button:not([disabled])') ||
+      m.querySelector('button:not([disabled])');
     if (first) {
       first.focus();
     }
@@ -3573,149 +3578,148 @@
     const isBrk = day.dutyType === 'split' && +day.breakAfter === j;
     const sp = j < n - 1 && !isBrk ? splitPreview(i, j) : null;
     const minBreak = R.REF.Break_MinGap;
-    const splitHint = !sp
-      ? ''
-      : sp.valid
-        ? `${sp.type} ${dur(sp.gap)}`
-        : `too short: ${dur(sp.gap)} < ${dur(minBreak)}`;
+    let splitHint = '';
+    if (sp && sp.valid) {
+      splitHint = `${sp.type} ${dur(sp.gap)}`;
+    } else if (sp) {
+      splitHint =
+        sp.gap > 0
+          ? `break ${dur(sp.gap)}, needs ${dur(minBreak)}`
+          : `too short: break needs ${dur(minBreak)}`;
+    }
+    const editTime = (end) => () => {
+      const h = byId(`h-${end}-${i}-${j}`);
+      if (h) {
+        openEditor(h);
+      }
+    };
+    // Menu sections; empty ones are skipped and separators go between the rest
+    const sections = [
+      [
+        {
+          label: 'Leg type',
+          chips: R.DEP_TYPES.map((tp) => ({
+            label: tp,
+            icon: `mi-dot ${TYPE_CLASS(tp)}`,
+            on: l.type === tp,
+            run: () =>
+              change(() => {
+                l.type = tp;
+              }),
+          })),
+        },
+      ],
+      [
+        { label: 'Edit off-block…', hint: hm(t.off) + ' UTC', run: editTime('off') },
+        { label: 'Edit on-block…', hint: hm(t.on) + ' UTC', run: editTime('on') },
+        ...(j > 0
+          ? [
+              {
+                label: 'Reset turnaround',
+                hint: dur(state.est.turnaround),
+                disabled: !l.turn && !l.off,
+                run: () =>
+                  change(() => {
+                    l.turn = '';
+                    l.off = '';
+                  }),
+              },
+            ]
+          : []),
+      ],
+      [
+        { label: 'Add a leg before', hint: 'empty 1 h leg', run: () => insertBlankLeg(i, j, 'before') },
+        {
+          label: 'Add a leg after',
+          hint: l.to ? `from ${esc(l.to)}` : 'empty 1 h leg',
+          run: () => insertBlankLeg(i, j, 'after'),
+        },
+      ],
+      [
+        {
+          label: picked.has(pk(i, j)) ? 'Unselect this leg' : 'Select this leg',
+          hint: 'Ctrl+click',
+          run: () => togglePicked(i, j),
+        },
+        ...(j < n - 1
+          ? [
+              {
+                label: 'Select this and later legs',
+                hint: `legs ${j + 1}–${n}`,
+                run: () => {
+                  for (let k = j; k < n; k++) {
+                    picked.add(pk(i, k));
+                  }
+                  paintPicked();
+                },
+              },
+            ]
+          : []),
+      ],
+      [
+        ...(j < n - 1
+          ? [
+              {
+                label: isBrk ? 'Split break is after this leg' : 'Split duty: break after this leg',
+                on: isBrk,
+                watch: !!sp && !sp.valid,
+                hint: splitHint,
+                run: () => {
+                  change(() => {
+                    day.dutyType = 'split';
+                    day.ext = false;
+                    day.breakAfter = j;
+                    day.ci2 = '';
+                  });
+                  promptSplitIfShort(i);
+                },
+              },
+            ]
+          : []),
+        ...(day.dutyType === 'split'
+          ? [
+              {
+                label: 'Back to standard duty',
+                run: () =>
+                  change(() => {
+                    day.dutyType = 'std';
+                    day.ci2 = '';
+                  }),
+              },
+            ]
+          : []),
+      ],
+      [
+        { label: 'Open day card', hint: 'double-click', run: () => openReport(i, j) },
+        { label: 'Go to day report', hint: 'below', run: () => openDayCard(i, j) },
+        { label: 'Read screenshot into this leg…', hint: 'or Ctrl+V', run: () => readForLeg(i, j) },
+      ],
+      [
+        {
+          label: 'Delete leg',
+          danger: true,
+          disabled: n < 2,
+          hint: n < 2 ? 'only leg' : '',
+          run: () =>
+            change(() => {
+              day.legs.splice(j, 1);
+            }),
+        },
+      ],
+    ];
     const items = [
       {
         head: `Day ${i + 1} · Leg ${j + 1} <span>${esc(legCodes(l))} · ${vtz(t.off, lastResults[i], t.from)} – ${vtz(t.on, lastResults[i], t.to)}</span>`,
       },
-      ...R.DEP_TYPES.map((tp) => ({
-        label: tp,
-        icon: `mi-dot ${TYPE_CLASS(tp)}`,
-        on: l.type === tp,
-        run: () =>
-          change(() => {
-            l.type = tp;
-          }),
-      })),
-      { sep: true },
-      { label: 'Open day report', hint: 'double-click', run: () => openReport(i, j) },
-      {
-        label: 'Read screenshot into this leg…',
-        hint: 'or Ctrl+V now',
-        run: () => readForLeg(i, j),
-      },
-      {
-        label: picked.has(pk(i, j)) ? 'Unselect this leg' : 'Select this leg',
-        hint: 'Ctrl+click',
-        run: () => togglePicked(i, j),
-      },
-      ...(j < n - 1
-        ? [
-            {
-              label: 'Select this and later legs',
-              hint: `legs ${j + 1}–${n}`,
-              run: () => {
-                for (let k = j; k < n; k++) {
-                  picked.add(pk(i, k));
-                }
-                paintPicked();
-              },
-            },
-          ]
-        : []),
-      { label: 'Add a leg before', hint: 'blank, 1:00', run: () => insertBlankLeg(i, j, 'before') },
-      { label: 'Add a leg after', hint: 'blank, 1:00', run: () => insertBlankLeg(i, j, 'after') },
-      {
-        label: 'Edit off-block…',
-        hint: hm(t.off) + ' UTC',
-        run: () => {
-          const h = byId(`h-off-${i}-${j}`);
-          if (h) {
-            openEditor(h);
-          }
-        },
-      },
-      {
-        label: 'Edit on-block…',
-        hint: hm(t.on) + ' UTC',
-        run: () => {
-          const h = byId(`h-on-${i}-${j}`);
-          if (h) {
-            openEditor(h);
-          }
-        },
-      },
-      { sep: true },
-      ...(j < n - 1
-        ? [
-            {
-              label: isBrk ? 'Split break is after this leg' : 'Split duty: break after this leg',
-              on: isBrk,
-              danger: !!sp && !sp.valid,
-              hint: splitHint,
-              run: () => {
-                change(() => {
-                  day.dutyType = 'split';
-                  day.ext = false;
-                  day.breakAfter = j;
-                  day.ci2 = '';
-                });
-                promptSplitIfShort(i);
-              },
-            },
-          ]
-        : []),
-      ...(day.dutyType === 'split'
-        ? [
-            {
-              label: 'Back to standard duty',
-              run: () =>
-                change(() => {
-                  day.dutyType = 'std';
-                  day.ci2 = '';
-                }),
-            },
-          ]
-        : []),
-      { sep: true },
-      {
-        label: 'Insert leg after',
-        run: () =>
-          change(() => {
-            day.legs.splice(
-              j + 1,
-              0,
-              leg(
-                'PAX',
-                l.to || '',
-                j + 1 < n ? day.legs[j + 1].from : '',
-                '',
-                hm(t.on + state.est.turnaround + 60)
-              )
-            );
-          }),
-      },
-      ...(j > 0
-        ? [
-            {
-              label: 'Reset turnaround',
-              hint: dur(state.est.turnaround),
-              disabled: !l.turn && !l.off,
-              run: () =>
-                change(() => {
-                  l.turn = '';
-                  l.off = '';
-                }),
-            },
-          ]
-        : []),
-      { label: 'Show in the day list', run: () => openDayCard(i, j) },
-      { sep: true },
-      {
-        label: 'Delete leg',
-        danger: true,
-        disabled: n < 2,
-        hint: n < 2 ? 'only leg' : '',
-        run: () =>
-          change(() => {
-            day.legs.splice(j, 1);
-          }),
-      },
     ];
+    sections
+      .filter((s) => s.length)
+      .forEach((s, k) => {
+        if (k) {
+          items.push({ sep: true });
+        }
+        items.push(...s);
+      });
     openMenu(x, y, items, aboveY);
     menuLeg = { i, j };
     const lb = byId(`lg-${i}-${j}`);
@@ -3734,7 +3738,7 @@
     const day = state.days[i];
     const items = [
       { head: `Day ${i + 1} <span>${esc(day.date || '')}</span>` },
-      { label: 'Open this day here', run: () => openReport(i, null) },
+      { label: 'Open day card', run: () => openReport(i, null) },
       { label: 'Zoom to this day', run: () => zoomToDay(i) },
       { label: 'Paste screenshot into this day…', run: () => readForDay(i) },
       {

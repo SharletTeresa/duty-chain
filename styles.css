@@ -2521,6 +2521,9 @@ kbd {
   background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: 0 18px 40px -16px color-mix(in srgb, var(--ink) 70%, transparent);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .ct-menu-head {
   padding: 6px 10px 8px;
@@ -3924,6 +3927,37 @@ button.ct-leg.is-menu {
 }
 
 /* ==================== Menus ==================== */
+.ct-menu button.watch,
+.ct-menu button.watch small {
+  color: var(--watch);
+}
+.ct-menu button.watch:hover:not(:disabled),
+.ct-menu button.watch:focus-visible {
+  background: color-mix(in srgb, var(--watch) 14%, transparent);
+}
+.ct-menu-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 4px 4px;
+}
+.ct-menu .ct-menu-chips button {
+  width: auto;
+  flex: 1 1 auto;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12.5px;
+}
+.ct-menu .ct-menu-chips button.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.ct-menu .ct-menu-chips button.on::after {
+  content: none;
+}
 .ct-menu button.danger small {
   color: var(--bad);
   opacity: 0.85;
