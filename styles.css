@@ -372,6 +372,13 @@ h1 {
   padding: 2px 3px;
   letter-spacing: 0;
 }
+html:not(.show-xl) .xl {
+  display: none;
+}
+.xl-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
 
 /* ==================== Day card ==================== */
 .chain {
@@ -946,11 +953,31 @@ select.field {
   color: var(--muted);
   font-size: 14px;
 }
+.calc-key {
+  font-size: 13px;
+}
+.calc-key-typed,
+.calc-key-calc {
+  font: 500 12.5px/1 var(--f-mono);
+  padding: 2px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.calc-key-calc {
+  color: var(--accent);
+  font-style: italic;
+}
 .scroll {
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--surface);
+}
+.summary .scroll {
+  /* Lets the legs row size itself to the visible table width */
+  container-type: inline-size;
 }
 table.sheet {
   border-collapse: collapse;
@@ -1571,6 +1598,15 @@ table.sheet {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+.ctl-key .ctl-key-group {
+  display: contents;
+}
+.ctl-key:not(.show-all) .ctl-key-more {
+  display: none;
+}
+.ctl-key-tog {
+  font-size: 12px;
 }
 .k {
   width: 18px;
@@ -2377,6 +2413,10 @@ kbd {
 .chain-bar-title {
   font-size: 1.35rem;
   font-weight: 600;
+}
+.chain-bar-sub {
+  color: var(--muted);
+  font-size: 14px;
   margin-right: auto;
 }
 .collapse-btn {
@@ -3408,11 +3448,13 @@ button.ct-leg.is-sel {
   align-items: center;
   width: max-content;
   max-width: calc(100vw - 80px);
+  max-width: calc(100cqw - 16px);
 }
 .tleg {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  max-width: 100%;
   padding: 4px 6px 4px 0;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--type) 35%, var(--line));
@@ -3463,6 +3505,13 @@ button.ct-leg.is-sel {
   display: inline-flex;
   gap: 12px;
   padding-left: 4px;
+}
+@media (max-width: 760px) {
+  /* Phones: each leg wraps onto two lines so it can be edited without scrolling sideways */
+  .tleg {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
 }
 
 /* ==================== Paste screenshot ==================== */

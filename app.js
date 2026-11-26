@@ -1833,8 +1833,8 @@
     return `<div class="ct-canvas" style="width:${Math.round((end - start) * ppm)}px;--lanes:${results.length}">${html}</div>`;
   }
 
-  let tlFitPending = true; // Fit the chain on open (not below TL_MIN_AUTO)
-  let tlFitAll = false; // Fit button: show the whole chain
+  let tlFitPending = true; // Fit the chain on open
+  let tlFitAll = true; // Show the whole chain on page load and from the Fit button
   const TL_MIN_AUTO = 36;
   let overviewFrame = 0;
   let tlStart = 0; // Time at the left edge of the timeline
@@ -1868,7 +1868,7 @@
         (sc) => needEnd(sc / 60) - range[0] <= host.parentElement.clientWidth / (sc / 60)
       );
       const best = fit.length ? fit[fit.length - 1] : TL_SCALES[0];
-      // Auto-fit keeps flights readable (min 36 px per hour); the Fit button shows everything
+      // Page load and the Fit button show everything; later auto-fits keep flights readable (min 36 px per hour)
       tlScale = tlFitAll ? best : Math.max(best, TL_MIN_AUTO);
       tlFitPending = false;
       tlFitAll = false;
@@ -4685,6 +4685,45 @@
     paint();
   }
   initTheme();
+
+  /**
+   * Sets up the Excel column letter toggle (hidden by default, choice is saved).
+   */
+  function initXlToggle() {
+    const btn = byId('btn-xl');
+    if (!btn) {
+      return;
+    }
+    const root = document.documentElement;
+    const paint = () =>
+      btn.setAttribute('aria-pressed', String(root.classList.contains('show-xl')));
+    btn.addEventListener('click', () => {
+      const on = root.classList.toggle('show-xl');
+      try {
+        localStorage.setItem('dutychain.xl', on ? '1' : '0');
+      } catch (e) {}
+      paint();
+    });
+    paint();
+  }
+  initXlToggle();
+
+  /**
+   * Sets up the timeline legend's "More symbols" toggle.
+   */
+  function initKeyToggle() {
+    const btn = byId('btn-key-more');
+    const key = byId('ctl-key');
+    if (!btn || !key) {
+      return;
+    }
+    btn.addEventListener('click', () => {
+      const on = key.classList.toggle('show-all');
+      btn.setAttribute('aria-expanded', String(on));
+      btn.textContent = on ? 'Fewer symbols' : 'More symbols';
+    });
+  }
+  initKeyToggle();
 
   /**
    * Gets the value shown in a check-in input (locked value for Ferry/PAX/Positioning, otherwise the typed value).

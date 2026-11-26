@@ -12,12 +12,14 @@
       href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
     />
     <!-- Styles -->
-    <link rel="stylesheet" href="styles.css?v=20261116a" />
+    <link rel="stylesheet" href="styles.css?v=20261126a" />
     <!-- Apply the saved theme before first paint to avoid a flash -->
     <script>
       try {
         var t = localStorage.getItem('dutychain.theme');
         if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+        if (localStorage.getItem('dutychain.xl') === '1')
+          document.documentElement.classList.add('show-xl');
       } catch (e) {}
     </script>
   </head>
@@ -61,6 +63,14 @@
           >
           <button
             type="button"
+            class="btn ghost xl-btn"
+            id="btn-xl"
+            aria-pressed="false"
+            title="Show or hide the Excel column letters (B, C, Q…) next to each value"
+            >Excel letters</button
+          >
+          <button
+            type="button"
             class="btn ghost theme-btn"
             id="btn-theme"
             title="Switch between automatic, night and day mode"
@@ -76,7 +86,15 @@
         <div class="main-col">
           <!-- Chain table -->
           <section class="summary" aria-labelledby="summary-title">
-            <div class="summary-head"><h2 id="summary-title">Chain table</h2></div>
+            <div class="summary-head"
+              ><h2 id="summary-title">Chain table</h2
+              ><p>Start here: type each duty's check-in and its legs.</p
+              ><p class="calc-key"
+                ><span class="calc-key-typed">05:30</span> typed ·
+                <span class="calc-key-calc">11:55</span> calculated (type over it to
+                change it)</p
+              ></div
+            >
             <div class="scroll"><table id="summary-table" class="sheet"></table></div>
           </section>
           <!-- Chain timeline -->
@@ -250,23 +268,37 @@
               aria-hidden="true"
             ></div>
             <!-- Legend -->
-            <div class="ctl-key" aria-hidden="true">
-              <span><i class="k k-report"></i>Report</span
-              ><span><i class="k t-ferry"></i>Ferry</span><span><i class="k t-pax"></i>PAX</span>
-              <span><i class="k t-lineage"></i>Lineage</span
-              ><span><i class="k t-positioning"></i>Positioning</span
-              ><span><i class="k k-turn"></i>Turnaround</span
-              ><span><i class="k k-co"></i>Check-out</span
-              ><span><i class="k k-co-late"></i>Late C/O (off the CP rest)</span
-              ><span><i class="k k-co-ops"></i>Late C/O, operational need</span>
-              <span><i class="k k-rest"></i>Rest</span><span><i class="k k-wocl"></i>WOCL</span
-              ><span><i class="k k-limit"></i>Max FDP</span
-              ><span><i class="k k-break"></i>Split break</span
-              ><span><i class="k k-dp"></i>Max DP</span
-              ><span><i class="k k-eci"></i>Earliest check-in (FDP)</span
-              ><span><i class="k k-lob"></i>Latest on-block</span
-              ><span><i class="k k-room"></i>Room to latest on-block</span
-              ><span><i class="k k-block"></i>Duty</span>
+            <div class="ctl-key" id="ctl-key">
+              <span class="ctl-key-group" aria-hidden="true"
+                ><span><i class="k t-ferry"></i>Ferry</span
+                ><span><i class="k t-pax"></i>PAX</span
+                ><span><i class="k t-lineage"></i>Lineage</span
+                ><span><i class="k t-positioning"></i>Positioning</span
+                ><span><i class="k k-block"></i>Duty</span
+                ><span><i class="k k-rest"></i>Rest</span
+                ><span><i class="k k-wocl"></i>WOCL</span
+                ><span><i class="k k-limit"></i>Max FDP</span></span
+              >
+              <span class="ctl-key-group ctl-key-more" aria-hidden="true"
+                ><span><i class="k k-report"></i>Report</span
+                ><span><i class="k k-turn"></i>Turnaround</span
+                ><span><i class="k k-co"></i>Check-out</span
+                ><span><i class="k k-co-late"></i>Late C/O (off the CP rest)</span
+                ><span><i class="k k-co-ops"></i>Late C/O, operational need</span
+                ><span><i class="k k-break"></i>Split break</span
+                ><span><i class="k k-dp"></i>Max DP</span
+                ><span><i class="k k-eci"></i>Earliest check-in (FDP)</span
+                ><span><i class="k k-lob"></i>Latest on-block</span
+                ><span><i class="k k-room"></i>Room to latest on-block</span></span
+              >
+              <button
+                type="button"
+                class="link-btn ctl-key-tog"
+                id="btn-key-more"
+                aria-expanded="false"
+                aria-controls="ctl-key"
+                >More symbols</button
+              >
             </div>
           </section>
           <!-- Leg estimates -->
@@ -319,6 +351,7 @@
           <!-- Day reports -->
           <div class="chain-bar"
             ><h2 class="chain-bar-title">Day reports</h2
+            ><p class="chain-bar-sub">The full calculation for each duty.</p
             ><button type="button" class="link-btn" data-act="collapse-all" id="btn-collapse-all"
               >Minimise all</button
             ><button type="button" class="link-btn" data-act="expand-all" id="btn-expand-all"
@@ -347,6 +380,6 @@
     <!-- Scripts: airport data, duty rules, app -->
     <script src="airports.js?v=20261110f"></script>
     <script src="rules.js?v=20261116a"></script>
-    <script src="app.js?v=20261116a"></script>
+    <script src="app.js?v=20261126a"></script>
   </body>
 </html>
