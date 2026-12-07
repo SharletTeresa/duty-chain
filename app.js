@@ -773,11 +773,10 @@
     `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(text || v)}</option>`;
 
   /**
-   * Renders the "Extra columns" panel for a day card.
-   * @param {number} i - The day index.
+   * Renders the shared "Extra columns" panel (one for all day reports and the chain table).
    * @returns {string} The HTML markup.
    */
-  function columnsPanel(i) {
+  function columnsPanel() {
     const groups = [];
     HIDDEN.forEach((c) => {
       const name = c.home || c.group;
@@ -790,13 +789,13 @@
     const order = CARD_GROUPS.map((cg) => cg[0]);
     groups.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
     return `
-      <section class="cols-panel" aria-labelledby="cols-title-${i}">
+      <section class="cols-panel" aria-labelledby="cols-title">
         <div class="columns-head">
-          <h3 id="cols-title-${i}">Extra columns</h3>
+          <h3 id="cols-title">Extra columns</h3>
           <p>Ticked columns appear in their group in the day reports and the chain table.</p>
           <div class="columns-quick">
-            <button type="button" class="link-btn" data-act="cols-all" id="btn-cols-all-${i}">Show all</button>
-            <button type="button" class="link-btn" data-act="cols-none" id="btn-cols-none-${i}">Hide all</button>
+            <button type="button" class="link-btn" data-act="cols-all" id="btn-cols-all">Show all</button>
+            <button type="button" class="link-btn" data-act="cols-none" id="btn-cols-none">Hide all</button>
           </div>
         </div>
         <div class="columns-groups">${groups
@@ -807,7 +806,7 @@
         ${g.cols
           .map(
             (c) => `
-          <label class="chip"><input type="checkbox" id="col-${c.k}-${i}" data-col="${c.k}"${shown.has(c.k) ? ' checked' : ''}>
+          <label class="chip"><input type="checkbox" id="col-${c.k}" data-col="${c.k}"${shown.has(c.k) ? ' checked' : ''}>
             <span>${esc(c.label)} <span class="xl">${c.x}</span></span></label>`
           )
           .join('')}
@@ -827,75 +826,90 @@
     $('#est-turn').value = hm(e.turnaround);
   }
 
+  // Which day-card legs are expanded ("i-j" → true/false); legs without both airports open by default
+  const legOpen = new Map();
+  const isLegOpen = (i, j, l) =>
+    legOpen.has(`${i}-${j}`) ? legOpen.get(`${i}-${j}`) : !(l.from && l.to);
+
   /**
-   * Renders the legs table for a day card.
+   * Opens or closes a leg editor in a day card without re-rendering.
+   * @param {number} i - The day index.
+   * @param {number} j - The leg index.
+   * @param {boolean} [on] - True to open, false to close; toggles when omitted.
+   */
+  function setLegOpen(i, j, on) {
+    const item = byId(`lh-${i}-${j}`),
+      ed = byId(`le-${i}-${j}`),
+      btn = item && item.querySelector('.leg-sum-btn');
+    if (!item || !ed) {
+      return;
+    }
+    const open = on == null ? ed.hidden : !!on;
+    legOpen.set(`${i}-${j}`, open);
+    ed.hidden = !open;
+    item.classList.toggle('open', open);
+    if (btn) {
+      btn.setAttribute('aria-expanded', String(open));
+    }
+  }
+
+  /**
+   * Renders the legs of a day card: one summary line per leg, click to edit it.
    * @param {number} i - The day index.
    * @param {Object} d - The day state.
    * @returns {string} The HTML markup.
    */
-  function legsTable(i, d) {
+  function legsList(i, d) {
     const n = d.legs.length;
-    const cols = d.legs.map((l, j) => ({ l, j }));
-    // Helper to render a leg cell
-    const td = (j, l, inner, cls = '') =>
-      `<td class="leg-cell ${cls}" data-type="${esc(l.type)}">${inner}</td>`;
-    // Helper to render a time input
+    // Helper to render a labelled field in the leg editor
+    const fld = (lab, inner, cls = '') => `<label class="inp le-f ${cls}"><span>${lab}</span>${inner}</label>`;
     const timeInput = (j, l, f, lab) => {
       const bad = Number.isNaN(R.parseHM(l[f]));
-      return `<span class="tz-hint" data-out="tzh-${i}-${j}-${f}"></span><input class="field time${bad ? ' invalid' : ''}" id="d${i}-l${j}-${f}" data-day="${i}" data-leg="${j}" data-field="${f}" value="${esc(l[f])}" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Leg ${j + 1} ${lab} UTC">`;
+      return `<input class="field time${bad ? ' invalid' : ''}" id="d${i}-l${j}-${f}" data-day="${i}" data-leg="${j}" data-field="${f}" value="${esc(l[f])}" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Leg ${j + 1} ${lab} UTC"><span class="tz-hint" data-out="tzh-${i}-${j}-${f}"></span>`;
     };
-    // Helper to render an airport code input
-    const codeInput = (j, l, f, lab) => `
-      <input class="field code" id="d${i}-l${j}-${f}" data-day="${i}" data-leg="${j}" data-field="${f}" value="${esc(l[f])}" placeholder="ICAO" maxlength="4" autocomplete="off" spellcheck="false" aria-label="Leg ${j + 1} ${lab}">
-      <span class="apt-name" data-out="apt-${i}-${j}-${f}"></span>`;
+    const codeInput = (j, l, f, lab) =>
+      `<input class="field code" id="d${i}-l${j}-${f}" data-day="${i}" data-leg="${j}" data-field="${f}" value="${esc(l[f])}" placeholder="ICAO" maxlength="4" autocomplete="off" spellcheck="false" aria-label="Leg ${j + 1} ${lab}"><span class="apt-name" data-out="apt-${i}-${j}-${f}"></span>`;
+    const items = d.legs
+      .map((l, j) => {
+        const open = isLegOpen(i, j, l);
+        return `<li class="leg-item${open ? ' open' : ''}" id="lh-${i}-${j}" data-type="${esc(l.type)}">
+        <div class="leg-sum">
+          <button type="button" class="leg-sum-btn" data-act="leg-toggle" data-day="${i}" data-leg="${j}" aria-expanded="${open}" aria-controls="le-${i}-${j}" title="Click to ${open ? 'close' : 'edit'} leg ${j + 1}">
+            <svg class="leg-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="leg-no">Leg ${j + 1}</span>
+            <span class="leg-type">${esc(l.type)}</span>
+            <span class="leg-route" data-out="lroute-${i}-${j}"></span>
+            <span class="leg-times" data-out="ltimes-${i}-${j}"></span>
+            <span class="leg-blk" data-out="block-${i}-${j}"></span>
+            <span class="leg-dist" data-out="dist-${i}-${j}"></span>
+            <span class="leg-gnd" data-out="${j === 0 ? `ground-${i}-0` : `lgnd-${i}-${j}`}"></span>
+          </button>
+          ${n > 1 ? `<button type="button" class="icon-btn" data-act="del-leg" data-day="${i}" data-leg="${j}" aria-label="Remove leg ${j + 1}" title="Remove leg">×</button>` : ''}
+        </div>
+        <div class="leg-edit" id="le-${i}-${j}"${open ? '' : ' hidden'}>
+          ${fld('Type', `<select class="field type-sel" id="d${i}-l${j}-type" data-day="${i}" data-leg="${j}" data-field="type" aria-label="Leg ${j + 1} type">${R.DEP_TYPES.map((t) => opt(t, l.type)).join('')}</select>`, 'le-type')}
+          ${fld('From', codeInput(j, l, 'from', 'from'), 'le-code')}
+          ${fld('To', codeInput(j, l, 'to', 'to'), 'le-code')}
+          ${fld('Off-block', timeInput(j, l, 'off', 'off-block'), 'le-time')}
+          ${fld('On-block', timeInput(j, l, 'on', 'on-block'), 'le-time')}
+          ${
+            j > 0
+              ? fld(
+                  'Turnaround',
+                  `<input class="field time turn${Number.isNaN(R.parseHM(l.turn)) ? ' invalid' : ''}" id="d${i}-l${j}-turn" data-day="${i}" data-leg="${j}" data-field="turn" value="${esc(l.turn || '')}" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Leg ${j + 1} turnaround before off-block" title="Turnaround before this leg. Blank = standard turnaround.">`,
+                  'le-time'
+                )
+              : ''
+          }
+        </div>
+      </li>`;
+      })
+      .join('');
     return `
       <div class="legs-wrap">
-        <table class="legs">
-          <tbody><tr class="head-row">
-            <th scope="col" class="rowhead"><span class="legs-hint">UTC</span></th>
-            ${cols
-              .map(
-                ({
-                  l,
-                  j,
-                }) => `<th scope="col" class="leg-head" id="lh-${i}-${j}" data-type="${esc(l.type)}">
-              <div class="leg-head-in"><span>Leg ${j + 1}</span>
-              ${n > 1 ? `<button type="button" class="icon-btn" data-act="del-leg" data-day="${i}" data-leg="${j}" aria-label="Remove leg ${j + 1}" title="Remove leg">×</button>` : ''}</div>
-              <div class="leg-route" data-out="lroute-${i}-${j}"></div></th>`
-              )
-              .join('')}
-            <td class="add-col" rowspan="9"><button type="button" class="add-leg" data-act="add-leg" data-day="${i}"><span aria-hidden="true">+</span> Add leg</button></td>
-          </tr>
-            <tr><th scope="row">Type</th>${cols
-              .map(({ l, j }) =>
-                td(
-                  j,
-                  l,
-                  `
-              <select class="field type-sel" id="d${i}-l${j}-type" data-day="${i}" data-leg="${j}" data-field="type" aria-label="Leg ${j + 1} type">
-              ${R.DEP_TYPES.map((t) => opt(t, l.type)).join('')}</select>`
-                )
-              )
-              .join('')}</tr>
-            <tr><th scope="row">From</th>${cols.map(({ l, j }) => td(j, l, codeInput(j, l, 'from', 'from'))).join('')}</tr>
-            <tr><th scope="row">To</th>${cols.map(({ l, j }) => td(j, l, codeInput(j, l, 'to', 'to'))).join('')}</tr>
-            <tr class="sep"><th scope="row">Off-block</th>${cols.map(({ l, j }) => td(j, l, timeInput(j, l, 'off', 'off-block'))).join('')}</tr>
-            <tr><th scope="row">On-block</th>${cols.map(({ l, j }) => td(j, l, timeInput(j, l, 'on', 'on-block'))).join('')}</tr>
-            <tr class="sep out"><th scope="row">Block</th>${cols.map(({ l, j }) => td(j, l, `<span data-out="block-${i}-${j}"></span>`, 'num strong')).join('')}</tr>
-            <tr class="out"><th scope="row">Distance</th>${cols.map(({ l, j }) => td(j, l, `<span data-out="dist-${i}-${j}"></span>`, 'num')).join('')}</tr>
-            <tr><th scope="row">Report / turn</th>${cols
-              .map(({ l, j }) =>
-                td(
-                  j,
-                  l,
-                  j === 0
-                    ? `<span class="report-cell" data-out="ground-${i}-0"></span>`
-                    : `<input class="field time turn${Number.isNaN(R.parseHM(l.turn)) ? ' invalid' : ''}" id="d${i}-l${j}-turn" data-day="${i}" data-leg="${j}" data-field="turn" value="${esc(l.turn || '')}" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="Leg ${j + 1} turnaround before off-block" title="Turnaround before this leg. Blank = standard turnaround.">`
-                )
-              )
-              .join('')}</tr>
-          </tbody>
-        </table>
+        <div class="leg-cols" aria-hidden="true"><span></span><span>Leg</span><span>Type</span><span>Route</span><span>Off – On</span><span>Block</span><span>Distance</span><span>Report / turn</span></div>
+        <ul class="leg-list">${items}</ul>
+        <button type="button" class="link-btn add-leg-line" data-act="add-leg" data-day="${i}">+ Add leg</button>
       </div>`;
   }
 
@@ -954,7 +968,7 @@
   function dayCard(i, d, isLast) {
     const nextVal = isLast ? d.nextCi : state.days[i + 1].ci;
     return `
-      <article class="day${d.collapsed ? ' collapsed' : ''}" id="day-${i}">
+      <article class="day${d.collapsed ? ' collapsed' : ''}" id="day-${i}" style="--dc: var(--d${(i % 4) + 1})">
         <header class="day-head">
           <div class="day-id">
             <h2 class="day-no">Day ${i + 1}</h2>
@@ -974,6 +988,8 @@
         <div class="day-summary" data-out="summary-${i}"></div>
         <div class="day-body" id="day-body-${i}">
 
+        <section class="day-sec" data-sec="setup" aria-labelledby="sec-setup-${i}">
+        <h3 class="day-sec-title" id="sec-setup-${i}"><span class="day-sec-no" aria-hidden="true">1</span>Duty setup</h3>
         <div class="duty-inputs">
           <label class="inp"><span>Check-in <span class="xl">B</span> <span class="lock-tag" data-out="cilock-${i}"></span></span>
             <input class="field w-time" id="d${i}-ci" data-day="${i}" data-field="ci" value="${esc(d.ci)}" inputmode="numeric" maxlength="5" autocomplete="off"><span class="tz-hint" data-out="tzh-${i}-ci"></span></label>
@@ -1020,12 +1036,18 @@
           }
           ${d.dutyType === 'split' ? splitInputs(i, d) : ''}
         </div>
+        </section>
 
-        ${legsTable(i, d)}
+        <section class="day-sec" data-sec="legs" aria-labelledby="sec-legs-${i}">
+        <h3 class="day-sec-title" id="sec-legs-${i}"><span class="day-sec-no" aria-hidden="true">2</span>Legs</h3>
+        ${legsList(i, d)}
+        </section>
 
+        <section class="day-sec" data-sec="results" aria-labelledby="sec-results-${i}">
+        <h3 class="day-sec-title" id="sec-results-${i}"><span class="day-sec-no" aria-hidden="true">3</span>Results</h3>
         <div class="calc" data-out="calc-${i}"></div>
         <ul class="notes" data-out="notes-${i}"></ul>
-        ${columnsPanel(i)}
+        </section>
         </div>
       </article>
       ${isLast ? '' : `<div class="rest-link" data-out="rest-${i}"></div>`}`;
@@ -1087,6 +1109,10 @@
       pb.remove();
     }
     forgetOuts();
+    const colsHost = byId('cols-host');
+    if (colsHost) {
+      colsHost.innerHTML = columnsPanel();
+    }
     $('#chain').innerHTML =
       state.days.map((d, i) => dayCard(i, d, i === n - 1)).join('') +
       `<div class="chain-end"><button type="button" class="btn ghost" data-act="add-day" id="btn-add-day-end">+ Add duty day</button></div>`;
@@ -2604,13 +2630,13 @@
 
   // ==================== Day report panel ====================
   // The day card opens inside the timeline, under its lane
-  // The card is moved (not copied) so all fields keep working; a placeholder keeps its spot
+  // The card is moved (not copied) out of the hidden #chain list so all fields keep working; a placeholder keeps its spot
   let reportDay = null,
     reportLeg = null,
     reportBarLast = '';
 
   /**
-   * Moves the day card in the report panel back to its place in the list.
+   * Moves the day card in the report panel back to its place in the hidden list.
    */
   function returnCard() {
     const slot = byId('rp-card');
@@ -2656,9 +2682,6 @@
     const ph = document.createElement('div');
     ph.className = 'day-away';
     ph.id = `day-away-${reportDay}`;
-    ph.innerHTML = `<span>Day ${reportDay + 1} is open in the chain timeline.</span>
-      <button type="button" class="link-btn" data-act="rp-show">Show it</button>
-      <button type="button" class="link-btn" data-act="rp-list">Put it back here</button>`;
     card.before(ph);
     slot.appendChild(card);
     host.hidden = false;
@@ -2697,7 +2720,6 @@
       <button type="button" class="icon-btn rp-nav" data-act="rp-next" aria-label="Next day"${i >= n - 1 ? ' disabled' : ''}>›</button>
       ${r && r.complete ? `<span class="pill ${statusTone(r.status)}">${esc(r.status)}</span>` : ''}
       <span class="rp-tools">
-        <button type="button" class="link-btn" data-act="rp-list">Go to day report ↓</button>
         <button type="button" class="icon-btn" data-act="rp-close" aria-label="Close" title="Close">×</button>
       </span>`;
     if (html !== reportBarLast) {
@@ -2716,6 +2738,9 @@
     reportDay = i;
     reportLeg = j == null ? null : j;
     mountReport();
+    if (j != null) {
+      setLegOpen(i, j, true);
+    }
     setActiveDay(i, scroll === 'lane');
     update();
     const host = byId('ctl-report');
@@ -2735,32 +2760,6 @@
     reportLeg = null;
     mountReport();
     update();
-  }
-
-  /**
-   * Scrolls to a day card in the list (and focuses a leg if given).
-   * @param {number} i - The day index.
-   * @param {number|null} [j] - The leg to focus.
-   */
-  function openDayCard(i, j) {
-    if (reportDay === i) {
-      closeReport();
-    }
-    if (state.days[i].collapsed) {
-      setCollapsed(i, false);
-    }
-    const target = byId(j != null ? `d${i}-l${j}-on` : `day-${i}`);
-    if (!target) {
-      return;
-    }
-    setActiveDay(i, false);
-    (target.closest('.legs-wrap') || target).scrollIntoView({
-      behavior: 'smooth',
-      block: j != null ? 'center' : 'start',
-    });
-    if (j != null) {
-      target.focus({ preventScroll: true });
-    }
   }
 
   /**
@@ -3691,7 +3690,6 @@
       ],
       [
         { label: 'Open day card', hint: 'double-click', run: () => openReport(i, j) },
-        { label: 'Go to day report', hint: 'below', run: () => openDayCard(i, j) },
         { label: 'Read screenshot into this leg…', hint: 'or Ctrl+V', run: () => readForLeg(i, j) },
       ],
       [
@@ -4651,46 +4649,6 @@
   const byId = (id) => document.getElementById(id);
 
   /**
-   * Sets up the color mode toggle (Auto follows the system, Night and Day are saved).
-   */
-  function initTheme() {
-    const btn = byId('btn-theme');
-    if (!btn) {
-      return;
-    }
-    const order = ['auto', 'dark', 'light'];
-    const names = { auto: 'Auto', dark: 'Night', light: 'Day' };
-    const icons = { auto: '◐', dark: '☾', light: '☀' };
-    let mode = 'auto';
-    try {
-      const t = localStorage.getItem('dutychain.theme');
-      if (order.includes(t)) {
-        mode = t;
-      }
-    } catch (e) {}
-    // Apply the current color mode
-    const paint = () => {
-      if (mode === 'auto') {
-        delete document.documentElement.dataset.theme;
-      } else {
-        document.documentElement.dataset.theme = mode;
-      }
-      byId('theme-label').textContent = names[mode];
-      byId('theme-ico').textContent = icons[mode];
-      btn.setAttribute('aria-label', 'Colour mode: ' + names[mode] + '. Click to change.');
-    };
-    btn.addEventListener('click', () => {
-      mode = order[(order.indexOf(mode) + 1) % order.length];
-      try {
-        localStorage.setItem('dutychain.theme', mode);
-      } catch (e) {}
-      paint();
-    });
-    paint();
-  }
-  initTheme();
-
-  /**
    * Sets up the Excel column letter toggle (hidden by default, choice is saved).
    */
   function initXlToggle() {
@@ -4930,6 +4888,18 @@
           const g = j > 0 ? t.ground : null;
           lh.dataset.turn = g != null ? dur(g) : '';
           lh.dataset.turnState = g != null && g < 0 ? 'bad' : '';
+        }
+        // Summary line: off – on in the current view, calculated times in italics
+        const tm = (abs, auto, apt) =>
+          abs == null ? '····' : `<span class="${auto ? 'is-est' : ''}">${clock(abs, r.dateAbs, r, apt)}</span>`;
+        setOut(`ltimes-${i}-${j}`, `${tm(t.off, t.offAuto, t.from)} – ${tm(t.on, t.onAuto, t.to)}`);
+        if (j > 0) {
+          setOut(
+            `lgnd-${i}-${j}`,
+            t.ground == null
+              ? dash
+              : `<span class="${t.ground < 0 ? 'tone-bad' : ''}">${dur(t.ground)}</span> <span class="muted">turn</span>`
+          );
         }
         setOut(
           `lroute-${i}-${j}`,
@@ -5766,6 +5736,7 @@
       legs.push(leg('PAX', prev ? prev.to : '', ''));
     } else if (act === 'del-leg') {
       state.days[i].legs.splice(+btn.dataset.leg, 1);
+      [...legOpen.keys()].filter((k) => k.startsWith(`${i}-`)).forEach((k) => legOpen.delete(k));
     } else if (
       act === 'add-day' &&
       lastResults[state.days.length - 1] &&
@@ -5900,25 +5871,20 @@
     } else if (act === 'rp-close') {
       closeReport();
       return;
-    } else if (act === 'rp-list') {
-      const d = reportDay;
-      if (d != null) {
-        openDayCard(d, null);
-      }
-      return;
-    } else if (act === 'rp-show') {
-      const host = byId('ctl-report');
-      if (host && !host.hidden) {
-        host.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-      return;
     } else if (act === 'ci2-reset') {
       state.days[i].ci2 = '';
     } else if (act === 'toggle-day') {
       setCollapsed(i, !state.days[i].collapsed);
       return;
-    } else if (act === 'collapse-all' || act === 'expand-all') {
-      state.days.forEach((d, k) => setCollapsed(k, act === 'collapse-all'));
+    } else if (act === 'cols-toggle') {
+      const host = byId('cols-host');
+      if (host) {
+        host.hidden = !host.hidden;
+        btn.setAttribute('aria-expanded', String(!host.hidden));
+      }
+      return;
+    } else if (act === 'leg-toggle') {
+      setLegOpen(i, +btn.dataset.leg);
       return;
     } else if (act === 'co-reset') {
       state.days[i].checkout = '';

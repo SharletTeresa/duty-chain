@@ -9,15 +9,13 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
     />
     <!-- Styles -->
-    <link rel="stylesheet" href="styles.css?v=20261126b" />
-    <!-- Apply the saved theme before first paint to avoid a flash -->
+    <link rel="stylesheet" href="styles.css?v=20261207e" />
+    <!-- Apply the saved Excel-letters choice before first paint to avoid a flash -->
     <script>
       try {
-        var t = localStorage.getItem('dutychain.theme');
-        if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
         if (localStorage.getItem('dutychain.xl') === '1')
           document.documentElement.classList.add('show-xl');
       } catch (e) {}
@@ -66,16 +64,9 @@
             class="btn ghost xl-btn"
             id="btn-xl"
             aria-pressed="false"
+            aria-label="Excel letters"
             title="Show or hide the Excel column letters (B, C, Q…) next to each value"
-            >Excel letters</button
-          >
-          <button
-            type="button"
-            class="btn ghost theme-btn"
-            id="btn-theme"
-            title="Switch between automatic, night and day mode"
-            ><span aria-hidden="true" id="theme-ico">◐</span>
-            <span id="theme-label">Auto</span></button
+            >Excel<span class="lbl-long"> letters</span></button
           >
         </div>
       </header>
@@ -93,8 +84,19 @@
                 ><span class="calc-key-typed">05:30</span> typed ·
                 <span class="calc-key-calc">11:55</span> calculated (type over it to
                 change it)</p
+              ><button
+                type="button"
+                class="link-btn"
+                data-act="cols-toggle"
+                id="btn-cols"
+                aria-expanded="false"
+                aria-controls="cols-host"
+                title="Choose extra columns for the chain table and the day cards"
+                >Extra columns</button
               ></div
             >
+            <!-- Extra columns (shared by the chain table and every day card) -->
+            <div class="cols-host" id="cols-host" hidden></div>
             <div class="scroll"><table id="summary-table" class="sheet"></table></div>
           </section>
           <!-- Chain timeline -->
@@ -348,17 +350,8 @@
               </div>
             </div>
           </section>
-          <!-- Day reports -->
-          <div class="chain-bar"
-            ><h2 class="chain-bar-title">Day reports</h2
-            ><p class="chain-bar-sub">The full calculation for each duty.</p
-            ><button type="button" class="link-btn" data-act="collapse-all" id="btn-collapse-all"
-              >Minimise all</button
-            ><button type="button" class="link-btn" data-act="expand-all" id="btn-expand-all"
-              >Show all</button
-            ></div
-          >
-          <main id="chain" class="chain" aria-live="polite"></main>
+          <!-- Day cards: rendered here but only shown inside the chain timeline when opened -->
+          <main id="chain" class="chain" aria-live="polite" hidden></main>
           <!-- Footer -->
           <footer class="foot"
             ><p
@@ -380,6 +373,6 @@
     <!-- Scripts: airport data, duty rules, app -->
     <script src="airports.js?v=20261110f"></script>
     <script src="rules.js?v=20261116a"></script>
-    <script src="app.js?v=20261126b"></script>
+    <script src="app.js?v=20261207d"></script>
   </body>
 </html>

@@ -6,7 +6,7 @@ Duty Chain is a web-based planning tool for building chains of flight duties and
 
 - **Chain table**: one row per duty, with the key values of the Excel Duty sheet.
 - **Chain timeline**: every duty on a single UTC time line, with drag handles for check-in, off-block, on-block and check-out.
-- **Day reports**: the full calculation for each duty: Max FDP, minimum rest, latest on-block and earliest check-in.
+- **Day cards**: the full calculation for each duty (Max FDP, minimum rest, latest on-block and earliest check-in). A day card opens inside the chain timeline when you click a leg or a day tab.
 - **Violations panel**: every limit exceeded in the chain, followed by values that are close to a limit.
 - **Schedule reader**: reads flights from a screenshot or pasted text.
 
