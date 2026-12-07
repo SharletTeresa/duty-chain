@@ -12,9 +12,15 @@
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
     />
     <!-- Styles -->
-    <link rel="stylesheet" href="styles.css?v=20261207e" />
-    <!-- Apply the saved Excel-letters choice before first paint to avoid a flash -->
+    <link rel="stylesheet" href="styles.css?v=20261207f" />
+    <!-- Apply saved display choices before first paint to avoid a flash -->
     <script>
+      try {
+        var theme = localStorage.getItem('dutychain.theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch (e) {
+        console.warn('Could not load the colour mode.', e);
+      }
       try {
         if (localStorage.getItem('dutychain.xl') === '1')
           document.documentElement.classList.add('show-xl');
@@ -67,6 +73,15 @@
             aria-label="Excel letters"
             title="Show or hide the Excel column letters (B, C, Q…) next to each value"
             >Excel<span class="lbl-long"> letters</span></button
+          >
+          <button
+            type="button"
+            class="btn ghost theme-btn"
+            id="btn-theme"
+            aria-label="Switch to day mode"
+            title="Switch to day mode"
+            ><span aria-hidden="true" id="theme-ico">☀</span>
+            <span id="theme-label">Day mode</span></button
           >
         </div>
       </header>
@@ -373,6 +388,6 @@
     <!-- Scripts: airport data, duty rules, app -->
     <script src="airports.js?v=20261110f"></script>
     <script src="rules.js?v=20261116a"></script>
-    <script src="app.js?v=20261207d"></script>
+    <script src="app.js?v=20261207e"></script>
   </body>
 </html>

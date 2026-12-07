@@ -3325,27 +3325,31 @@
    * @param {number} y - The y position in pixels.
    * @param {Object[]} items - The menu items.
    * @param {number} [aboveY] - The top of the menu's anchor; the menu opens above it if it does not fit below.
+   * @param {boolean} [isLeg] - Whether this is the leg action menu.
    */
-  function openMenu(x, y, items, aboveY) {
+  function openMenu(x, y, items, aboveY, isLeg) {
     closeMenu();
     const m = document.createElement('div');
-    m.className = 'ct-menu';
+    m.className = isLeg ? 'ct-menu ct-menu-leg' : 'ct-menu';
     m.setAttribute('role', 'menu');
+    if (isLeg) {
+      m.setAttribute('aria-labelledby', 'ct-leg-menu-title');
+    }
     m.innerHTML = items
       .map((it, k) =>
         it.head
-          ? `<div class="ct-menu-head">${it.head}</div>`
+          ? `<div class="ct-menu-head"${isLeg && k === 0 ? ' id="ct-leg-menu-title"' : ''}>${it.head}</div>`
           : it.sep
-            ? '<div class="ct-menu-sep"></div>'
+            ? '<div class="ct-menu-sep" role="separator"></div>'
             : it.chips
-              ? `<div class="ct-menu-chips" role="group" aria-label="${it.label}">${it.chips.map((c, ci) => `<button type="button" role="menuitemradio" aria-checked="${!!c.on}" data-k="${k}:${ci}" class="${c.on ? 'on' : ''}">${c.icon ? `<i class="${c.icon}"></i>` : ''}${c.label}</button>`).join('')}</div>`
+              ? `<div class="ct-menu-type-label" aria-hidden="true">${esc(it.label)}</div><div class="ct-menu-chips" role="group" aria-label="${esc(it.label)}">${it.chips.map((c, ci) => `<button type="button" role="menuitemradio" aria-checked="${!!c.on}" data-k="${k}:${ci}" class="${c.on ? 'on' : ''}">${c.icon ? `<i class="${c.icon}"></i>` : ''}${c.label}${isLeg && c.on ? '<span class="ct-menu-check" aria-hidden="true">✓</span>' : ''}</button>`).join('')}</div>`
               : `<button type="button" role="menuitem" data-k="${k}"${it.disabled ? ' disabled' : ''} class="${it.danger ? 'danger' : ''}${it.watch ? ' watch' : ''}${it.on ? ' on' : ''}">${it.icon ? `<i class="${it.icon}"></i>` : ''}${it.label}${it.hint ? `<small>${it.hint}</small>` : ''}</button>`
       )
       .join('');
     document.body.appendChild(m);
     const w = m.offsetWidth,
       h = m.offsetHeight;
-    m.style.left = Math.min(x, window.innerWidth - w - 8) + 'px';
+    m.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + 'px';
     const fitsBelow = y + h <= window.innerHeight - 8;
     m.style.top =
       (fitsBelow || aboveY == null
@@ -3359,6 +3363,26 @@
       closeMenu();
       const [k, c] = b.dataset.k.split(':');
       (c == null ? items[+k] : items[+k].chips[+c]).run();
+    });
+    m.addEventListener('keydown', (e) => {
+      if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+        return;
+      }
+      const buttons = Array.from(m.querySelectorAll('button[data-k]:not(:disabled)'));
+      if (!buttons.length) {
+        return;
+      }
+      const current = buttons.indexOf(document.activeElement);
+      const next =
+        e.key === 'Home'
+          ? 0
+          : e.key === 'End'
+            ? buttons.length - 1
+            : (current + (e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1) + buttons.length) %
+              buttons.length;
+      e.preventDefault();
+      e.stopPropagation();
+      buttons[next].focus();
     });
     const first =
       m.querySelector(':scope > button:not([disabled])') ||
@@ -3707,7 +3731,7 @@
     ];
     const items = [
       {
-        head: `Day ${i + 1} · Leg ${j + 1} <span>${esc(legCodes(l))} · ${vtz(t.off, lastResults[i], t.from)} – ${vtz(t.on, lastResults[i], t.to)}</span>`,
+        head: `Day ${i + 1} · Leg ${j + 1} <span><strong>${esc(legCodes(l))}</strong> · ${vtz(t.off, lastResults[i], t.from)} – ${vtz(t.on, lastResults[i], t.to)}</span>`,
       },
     ];
     sections
@@ -3718,7 +3742,7 @@
         }
         items.push(...s);
       });
-    openMenu(x, y, items, aboveY);
+    openMenu(x, y, items, aboveY, true);
     menuLeg = { i, j };
     const lb = byId(`lg-${i}-${j}`);
     if (lb) {
@@ -4412,8 +4436,15 @@
     );
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        const leg =
+          menuLeg && document.activeElement.closest('.ct-menu')
+            ? byId(`lg-${menuLeg.i}-${menuLeg.j}`)
+            : null;
         closeMenu();
         clearPicked();
+        if (leg) {
+          leg.focus({ preventScroll: true });
+        }
       }
     });
     document.addEventListener('keydown', (e) => {
@@ -4647,6 +4678,37 @@
    * @returns {HTMLElement|null} The element.
    */
   const byId = (id) => document.getElementById(id);
+
+  /**
+   * Sets up the saved day/night colour mode.
+   */
+  function initThemeToggle() {
+    const btn = byId('btn-theme');
+    if (!btn) {
+      return;
+    }
+    const root = document.documentElement;
+    const paint = () => {
+      const next = root.dataset.theme === 'light' ? 'night' : 'day';
+      byId('theme-ico').textContent = next === 'day' ? '☀' : '☾';
+      byId('theme-label').textContent = next === 'day' ? 'Day mode' : 'Night mode';
+      btn.setAttribute('aria-label', `Switch to ${next} mode`);
+      btn.title = `Switch to ${next} mode`;
+    };
+    btn.addEventListener('click', () => {
+      const mode = root.dataset.theme === 'light' ? 'dark' : 'light';
+      root.dataset.theme = mode;
+      paint();
+      try {
+        localStorage.setItem('dutychain.theme', mode);
+      } catch (e) {
+        console.warn('Could not save the colour mode.', e);
+        toast('Colour mode changed for this session, but could not be saved.', { tone: 'watch' });
+      }
+    });
+    paint();
+  }
+  initThemeToggle();
 
   /**
    * Sets up the Excel column letter toggle (hidden by default, choice is saved).

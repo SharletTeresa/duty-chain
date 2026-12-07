@@ -1,5 +1,5 @@
 /**
- * Duty Chain styles (night mode only)
+ * Duty Chain styles
  * Layout: header, then a main column (chain table, chain timeline with the
  * day card opening under its lane, leg estimates) beside a sticky violations
  * panel, which moves above the main column below 1180px.
@@ -84,6 +84,36 @@
   --s5: 24px;
   --s6: 36px;
 }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eef5f5;
+  --surface: #ffffff;
+  --sunken: #f5f9fa;
+  --ink: #18323b;
+  --muted: #526771;
+  --line: #c9d8db;
+  --accent: #006b78;
+  --accent-soft: #ddf0ef;
+  --ok: #126c48;
+  --ok-bg: #e1f3ea;
+  --watch: #8c4f05;
+  --watch-bg: #fff0d9;
+  --bad: #b42318;
+  --bad-bg: #fce8e5;
+  --t-ferry: #b88a06;
+  --t-pax: #af4e11;
+  --t-lineage: #64469c;
+  --t-pos: #1e5c9b;
+  --t-ferry-on: #201900;
+  --t-pax-on: #ffffff;
+  --t-lineage-on: #ffffff;
+  --t-pos-on: #ffffff;
+  --add-leg-opacity: 0.9;
+  --d1: #11778a;
+  --d2: #a4456e;
+  --d3: #637d27;
+  --d4: #a05c18;
+}
 * {
   box-sizing: border-box;
 }
@@ -164,12 +194,12 @@ h1 {
   flex-wrap: wrap;
   gap: var(--s2);
 }
-/* Phones: times on one row, the three actions share the next */
+/* Phones: times on one row, actions in two columns */
 @media (max-width: 760px) {
   .top-actions {
     width: 100%;
     display: grid;
-    grid-template-columns: 1fr 1fr auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s2);
   }
   .top-actions .tz-seg {
@@ -179,7 +209,7 @@ h1 {
   .top-actions .btn {
     padding: 7px 10px;
     font-size: var(--fs-base);
-    white-space: nowrap;
+    min-width: 0;
   }
   .lbl-long {
     display: none;
@@ -211,6 +241,16 @@ h1 {
   background: var(--bad);
   border-color: var(--bad);
   color: var(--surface);
+}
+.theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.theme-btn #theme-ico {
+  font-size: var(--fs-lg);
+  line-height: 1;
 }
 .link-btn {
   background: none;
@@ -542,6 +582,7 @@ html:not(.show-xl) .xl {
   color: var(--muted);
 }
 .leg-list {
+  --type: var(--t-pax);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -549,7 +590,6 @@ html:not(.show-xl) .xl {
   gap: 6px;
 }
 .leg-item {
-  --type: var(--t-pax);
   background: var(--surface);
   border: 1px solid color-mix(in srgb, var(--type) 30%, var(--line));
   border-left: 4px solid var(--type);
@@ -668,6 +708,9 @@ html:not(.show-xl) .xl {
 }
 .type-sel {
   color: color-mix(in srgb, var(--type) 70%, var(--ink)) !important;
+}
+:root[data-theme="light"] .type-sel {
+  color: color-mix(in srgb, var(--type) 60%, var(--ink)) !important;
 }
 .leg-item.is-sel {
   outline: 2px solid var(--ink);
@@ -1786,7 +1829,7 @@ button.ct-leg:focus-visible {
   color: var(--accent);
   font: 600 var(--fs-xl)/1 var(--f-body);
   cursor: pointer;
-  opacity: 0.55;
+  opacity: var(--add-leg-opacity, 0.55);
   transition: opacity 0.15s;
 }
 .ct-g:hover .ct-add-leg,
@@ -2516,7 +2559,8 @@ kbd {
 .ct-menu {
   position: fixed;
   z-index: var(--z-menu);
-  min-width: 210px;
+  min-width: min(210px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
   padding: 6px;
   border-radius: var(--r);
   display: grid;
@@ -2524,6 +2568,7 @@ kbd {
   border: 1px solid var(--line);
   box-shadow: 0 18px 40px -16px color-mix(in srgb, var(--ink) 70%, transparent);
   max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -2569,7 +2614,10 @@ kbd {
 .ct-menu button:hover:not(:disabled),
 .ct-menu button:focus-visible {
   background: var(--accent-soft);
-  outline: none;
+}
+.ct-menu button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .ct-menu button:disabled {
   opacity: 0.45;
@@ -3452,6 +3500,9 @@ button.ct-leg.is-sel {
   color: color-mix(in srgb, var(--type) 75%, var(--ink));
   margin-right: 2px;
 }
+:root[data-theme="light"] .tleg-no {
+  color: color-mix(in srgb, var(--type) 50%, var(--ink));
+}
 .tleg .field {
   padding: 4px 6px;
   font-size: var(--fs-md);
@@ -3847,6 +3898,9 @@ tr.just-read td {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+:root[data-theme="light"] .ct-leg .lg-t {
+  opacity: 1;
+}
 .ct-report {
   top: 78px;
   height: 10px;
@@ -3915,6 +3969,51 @@ button.ct-leg.is-menu {
 .ct-menu button.watch:focus-visible {
   background: color-mix(in srgb, var(--watch) 14%, transparent);
 }
+.ct-menu-leg {
+  width: min(420px, calc(100vw - 16px));
+  padding: 10px;
+  border-radius: var(--r-xl);
+  box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.45);
+}
+:root[data-theme="light"] .ct-menu-leg {
+  box-shadow: 0 18px 42px -12px rgba(24, 50, 59, 0.25);
+}
+.ct-menu-leg .ct-menu-head {
+  padding: 6px 8px 12px;
+  font-family: var(--f-label);
+  color: var(--muted);
+}
+.ct-menu-leg .ct-menu-head span {
+  margin-top: 6px;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+.ct-menu-leg .ct-menu-head strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.ct-menu-type-label {
+  padding: 0 8px 6px;
+  font: 700 var(--fs-2xs)/1 var(--f-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ct-menu-leg > button {
+  min-height: 32px;
+  gap: 12px;
+  padding: 6px 10px;
+  font-size: var(--fs-md);
+  line-height: 1.3;
+}
+.ct-menu-leg > button small {
+  max-width: 48%;
+  line-height: 1.35;
+  text-align: right;
+}
+.ct-menu-leg .ct-menu-sep {
+  margin: 4px;
+}
 .ct-menu-chips {
   display: flex;
   flex-wrap: wrap;
@@ -3937,6 +4036,24 @@ button.ct-leg.is-menu {
 }
 .ct-menu .ct-menu-chips button.on::after {
   content: none;
+}
+.ct-menu-leg .ct-menu-chips {
+  gap: 5px;
+  padding: 0 4px 6px;
+}
+.ct-menu-leg .ct-menu-chips button {
+  min-height: 30px;
+  padding: 5px 8px;
+  border-color: color-mix(in srgb, var(--muted) 75%, var(--surface));
+  background: var(--sunken);
+  white-space: nowrap;
+}
+.ct-menu-leg .ct-menu-chips button.on {
+  background: var(--accent-soft);
+}
+.ct-menu-leg .ct-menu-check {
+  color: var(--accent);
+  font-weight: 700;
 }
 .ct-menu button.danger small {
   color: var(--bad);
@@ -4278,6 +4395,11 @@ button.ct-report:hover span {
   padding: 2px 5px;
   border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--surface) 25%, transparent);
+}
+:root[data-theme="light"] .ct-lob span i,
+:root[data-theme="light"] .ct-tab-lob i,
+:root[data-theme="light"] .ct-eci > span i {
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
 }
 .k-eci {
   width: 3px;
