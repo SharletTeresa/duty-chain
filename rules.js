@@ -298,10 +298,11 @@
    * @param {number} end - The local end time in minutes.
    * @param {number} sectors - The number of sectors.
    * @param {boolean} ext - True for an extended FDP.
+   * @param {number} [deduction] - WOCL minutes already weighted across active FDP segments.
    * @returns {number} The Max FDP in minutes.
    */
-  function maxFdp(start, end, sectors, ext) {
-    let m = REF.Day_MaxFDP - woclDed(start, end) - sectorDed(sectors) + (ext ? REF.Ext_FDP : 0);
+  function maxFdp(start, end, sectors, ext, deduction = woclDed(start, end)) {
+    let m = REF.Day_MaxFDP - deduction - sectorDed(sectors) + (ext ? REF.Ext_FDP : 0);
     if (ext && inNight(start)) {
       m = Math.min(m, REF.Night_MaxFDP);
     }
@@ -1007,11 +1008,6 @@
     }
     r.localStart = toLocal(mod(r.ci), r.utcOffset);
     r.localEnd = toLocal(mod(r.on), r.utcOffset);
-    r.woclOverlap = woclOverlap(r.localStart, r.localEnd);
-    r.woclDed = woclDed(r.localStart, r.localEnd);
-    r.woclFlag =
-      r.woclOverlap <= 0 ? 'No' : startsInWocl(r.localStart) ? 'YES starts' : 'YES crosses';
-
     // Check-out is 0:15 after the last on-block. Only a duty made up entirely of Positioning legs
     // has no check-out; once a PAX, Ferry or Lineage leg is flown, the check-out applies.
     r.lastType = legs[legs.length - 1].type;
@@ -1088,9 +1084,25 @@
       r.legsAfterBreak = legs.filter((l, j) => j > split.k && l.type !== 'Positioning').length;
       r.splitLegsOver = r.legsAfterBreak > REF.Split_MaxLegsAfter;
     }
+    // Proposed interpretation of OM-A 7.4.2 Note 2 and 7.4.3.3, pending
+    // operator confirmation. Only a full Split interrupts WOCL exposure.
+    // Assess each FDP start independently and retain one daily deduction cap.
+    const fullSplit = r.splitValid && split.type === 'Split';
+    const firstEnd = fullSplit ? toLocal(mod(split.ob1), r.utcOffset) : r.localEnd;
+    r.woclOverlap = woclOverlap(r.localStart, firstEnd);
+    r.woclDed = woclDed(r.localStart, firstEnd);
+    let startsInside = startsInWocl(r.localStart);
+    if (fullSplit) {
+      const secondStart = toLocal(mod(split.ci2), r.utcOffset);
+      r.woclOverlap += woclOverlap(secondStart, r.localEnd);
+      r.woclDed = Math.min(REF.WOCL_Cap, r.woclDed + woclDed(secondStart, r.localEnd));
+      startsInside = startsInside || startsInWocl(secondStart);
+    }
+    r.woclFlag = r.woclOverlap <= 0 ? 'No' : startsInside ? 'YES starts' : 'YES crosses';
+
     r.baseMax = REF.Day_MaxFDP;
     r.sectorDed = sectorDed(r.sectors);
-    r.maxFdp = maxFdp(r.localStart, r.localEnd, r.sectors, r.ext);
+    r.maxFdp = maxFdp(r.localStart, r.localEnd, r.sectors, r.ext, r.woclDed);
     r.margin = r.maxFdp - r.fdp;
     // Extended FDP: sector limit by WOCL encroachment (none: 5, up to 2:00: 4, over 2:00: 2)
     r.sectorLimit = null;
