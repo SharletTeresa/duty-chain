@@ -17,6 +17,7 @@
   const REF = Object.freeze({
     WOCL_Start: 2 * H, // OMA 7.2 (15) p.7-4
     WOCL_End: 6 * H, // 06:00 exclusive
+    WOCL_HomeBandHours: 1, // Requested interpretation: HB minus one hour through HB plus one hour, inclusive.
     WOCL_Cap: 2 * H, // OMA 7.4.3.3 p.7-6
     Day_MaxFDP: 13 * H, // OMA 7.4.3.1 p.7-6
     Night_Start: 22 * H, // OMA 7.4.5 (7) p.7-7
@@ -535,6 +536,7 @@
         lat: +p[2],
         lon: +p[3],
         std: +p[4],
+        hasStdOffset: p[4].trim() !== "" && Number.isFinite(+p[4]),
         tz: p[5],
         name: p[6],
         city: p[7],
@@ -924,12 +926,10 @@
     r.tzr = tzrCheck(r.tzCrossed);
     r.woclTzAuto = !day.woclTz || day.woclTz === 'AUTO';
     r.woclTz = resolveZone(day.woclTz || REF.Default_TZ, r.ci != null ? r.ci : r.dateAbs + 12 * H);
-    // WOCL acclimatization override (operator rule supplied with the website):
-    // within the 3-zone home base band use home base time; beyond it use home base
-    // time for the first 48 h, then local time. The UI asks for explicit confirmation
-    // instead of inferring crew history from an incomplete chain.
-    r.woclLocal = !!day.woclAcclimatized;
+    // The single checkbox confirms 48 h since leaving the home-base time zone.
+    // Keep that answer separate from the clock selected for WOCL.
     r.woclAcclimatized = !!day.woclAcclimatized;
+    r.woclLocal = false;
     r.hb = !!day.hb;
     r.ext = (day.dutyType || (day.ext ? 'ext' : 'std')) === 'ext';
     r.maxTz = day.maxTz === '' || day.maxTz == null ? '' : Number(day.maxTz);
@@ -970,9 +970,16 @@
 
     r.on = placed[placed.length - 1].on;
     r.utcOffset = utcOffset(r.woclTz);
-    // When acclimatized, use the departure airport's actual UTC offset
-    // (including DST when an IANA time zone is available)
-    if (r.woclLocal && firstApt) {
+    if (!Number.isFinite(r.utcOffset)) {
+      r.errors.push('WOCL requires a valid home-base time zone.');
+      return r;
+    }
+    if (r.woclAcclimatized) {
+      if (!firstApt) {
+        r.errors.push('Cannot determine the WOCL band without a known departure airport.');
+        return r;
+      }
+      // Compare both offsets at first check-in, including daylight saving.
       const when = new Date(r.ci * 60000);
       let localOff = null;
       if (firstApt.tz) {
@@ -997,10 +1004,16 @@
           localOff = null;
         }
       }
-      if (localOff == null && Number.isFinite(firstApt.std)) {
+      if (localOff == null && firstApt.hasStdOffset) {
         localOff = firstApt.std;
+        r.warnings.push('WOCL uses the departure airport standard offset. Verify daylight saving.');
       }
-      if (localOff != null) {
+      if (!Number.isFinite(localOff)) {
+        r.errors.push('Cannot determine the departure airport time zone for WOCL.');
+        return r;
+      }
+      if (Math.abs(localOff - r.utcOffset) > REF.WOCL_HomeBandHours) {
+        r.woclLocal = true;
         r.utcOffset = localOff;
         r.woclTz = firstApt.tz || 'LOCAL UTC' + (localOff >= 0 ? '+' : '') + localOff;
         r.woclTzAuto = false;
